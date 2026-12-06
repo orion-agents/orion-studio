@@ -112,7 +112,7 @@ pub fn init(cx: &mut App) {
             .register_action(move |_, _: &OpenSupport, _, cx| cx.open_url(SUPPORT_URL))
             .register_action(move |_, _: &OpenOrionStudioRepo, _, cx| {
                 cx.open_url(ORION_STUDIO_REPO_URL);
-            });
+            })
             .register_action(move |_, _: &OpenZedRepo, _, cx| {
                 cx.open_url(ZED_REPO_URL);
             });

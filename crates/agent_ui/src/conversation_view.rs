@@ -813,7 +813,25 @@ pub enum AcpServerViewEvent {
 
 impl EventEmitter<AcpServerViewEvent> for ConversationView {}
 
+/// Layout surface for the conversation. `Dock` renders inside the agent panel
+/// chrome; `Center` renders a bounded, centered reading column. Restored state
+/// keeps the field real even where the Center render branch is pending.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ConversationSurface {
+    #[default]
+    Dock,
+    Center,
+}
+
+impl ConversationSurface {
+    pub fn is_center(self) -> bool {
+        matches!(self, Self::Center)
+    }
+}
+
 pub struct ConversationView {
+    /// Active layout surface (see [`ConversationSurface`]).
+    pub(crate) surface: ConversationSurface,
     agent: Rc<dyn AgentServer>,
     connection_store: Entity<AgentConnectionStore>,
     connection_key: Agent,
@@ -845,6 +863,15 @@ pub struct ConversationView {
 }
 
 impl ConversationView {
+    /// Switch the layout surface. Setting the value it already has is a no-op.
+    pub fn set_surface(&mut self, surface: ConversationSurface, cx: &mut Context<Self>) {
+        if self.surface == surface {
+            return;
+        }
+        self.surface = surface;
+        cx.notify();
+    }
+
     pub fn has_auth_methods(&self) -> bool {
         self.as_connected().map_or(false, |connected| {
             connected
@@ -1144,6 +1171,7 @@ impl ConversationView {
         let thread_id = thread_id.unwrap_or_else(ThreadId::new);
 
         Self {
+            surface: ConversationSurface::default(),
             agent: agent.clone(),
             connection_store: connection_store.clone(),
             connection_key: connection_key.clone(),
