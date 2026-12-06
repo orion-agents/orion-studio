@@ -312,3 +312,18 @@ pub fn run_workflows(args: GenerateWorkflowArgs) -> Result<()> {
 
     workflow_checks::validate(Default::default())
 }
+
+pub(crate) fn gpui_publish_filename() -> &'static str {
+    static FILENAME: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        let workflow = publish_gpui::publish_gpui();
+        let basename = workflow
+            .name
+            .as_deref()
+            .expect("the GPUI publish workflow must have a name")
+            .rsplit("::")
+            .next()
+            .unwrap_or_default();
+        format!("{basename}.yml")
+    });
+    FILENAME.as_str()
+}
