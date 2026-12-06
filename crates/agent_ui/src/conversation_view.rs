@@ -33,7 +33,7 @@ use gpui::{
 };
 use language::{Buffer, Language};
 use language_model::{
-    LanguageModelCompletionError, ProviderErrorCategory, ZED_CLOUD_PROVIDER_NAME,
+    LanguageModelCompletionError, ProviderErrorCategory, ORION_CLOUD_PROVIDER_NAME,
 };
 use markdown::{
     CodeBlockRenderer, CopyButtonVisibility, Markdown, MarkdownElement, MarkdownFont, MarkdownStyle,
@@ -199,7 +199,7 @@ impl From<&anyhow::Error> for ThreadError {
                     },
                     ProviderErrorCategory::PromptTooLarge { .. } => Self::PromptTooLarge,
                     ProviderErrorCategory::PaymentRequired
-                        if provider == &ZED_CLOUD_PROVIDER_NAME =>
+                        if provider == &ORION_CLOUD_PROVIDER_NAME =>
                     {
                         Self::ZedPaymentRequired
                     }
@@ -4629,7 +4629,7 @@ pub(crate) mod tests {
     #[test]
     fn test_payment_required_from_zed_uses_upgrade_prompt() {
         let provider_error = LanguageModelCompletionError::from_provider_response(
-            ZED_CLOUD_PROVIDER_NAME,
+            ORION_CLOUD_PROVIDER_NAME,
             Some(http_client::StatusCode::PAYMENT_REQUIRED),
             None,
             "Payment required".to_string(),
@@ -7126,7 +7126,7 @@ pub(crate) mod tests {
             thread
                 .report_local_execution_error(
                     Arc::new(anyhow!(LanguageModelCompletionError::NoApiKey {
-                        provider: ZED_CLOUD_PROVIDER_NAME,
+                        provider: ORION_CLOUD_PROVIDER_NAME,
                     })),
                     cx,
                 )
@@ -7137,7 +7137,7 @@ pub(crate) mod tests {
             let Some(ThreadError::NoCredentials { provider }) = &view.thread_error else {
                 panic!("local provider error classification should be retained");
             };
-            assert_eq!(provider.to_string(), ZED_CLOUD_PROVIDER_NAME.to_string());
+            assert_eq!(provider.to_string(), ORION_CLOUD_PROVIDER_NAME.to_string());
             assert_eq!(view.message_queue.len(), 1);
             assert!(view.message_queue.auto_send_candidate(false).is_none());
         });
@@ -11223,7 +11223,7 @@ pub(crate) mod tests {
         C: 'static + AgentConnection + Send + Clone,
     {
         fn logo(&self) -> ui::IconName {
-            ui::IconName::ZedAgent
+            ui::IconName::OrionAssistant
         }
 
         fn agent_id(&self) -> AgentId {
@@ -11299,7 +11299,7 @@ pub(crate) mod tests {
 
     impl AgentServer for FlakyAgentServer {
         fn logo(&self) -> ui::IconName {
-            ui::IconName::ZedAgent
+            ui::IconName::OrionAssistant
         }
 
         fn agent_id(&self) -> AgentId {
@@ -11446,7 +11446,7 @@ pub(crate) mod tests {
 
     impl AgentServer for SessionCreationRequestElicitationServer {
         fn logo(&self) -> ui::IconName {
-            ui::IconName::ZedAgent
+            ui::IconName::OrionAssistant
         }
 
         fn agent_id(&self) -> AgentId {
@@ -11578,7 +11578,7 @@ pub(crate) mod tests {
 
     impl AgentServer for ReleaseRequestElicitationServer {
         fn logo(&self) -> ui::IconName {
-            ui::IconName::ZedAgent
+            ui::IconName::OrionAssistant
         }
 
         fn agent_id(&self) -> AgentId {

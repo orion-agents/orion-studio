@@ -361,11 +361,11 @@ impl TaskEnvironmentPanel {
         let thread = active_agent_thread(&self.workspace, cx)?;
         let thread = thread.read(cx);
         let plan = thread.plan()?;
-        if plan.is_empty() {
+        if plan.is_empty(cx) {
             return None;
         }
         let stats = plan.stats();
-        Some((stats.completed, plan.entries.len()))
+        Some((stats.completed, plan.entries().len()))
     }
 
     /// Subagent sessions this task actually spawned.

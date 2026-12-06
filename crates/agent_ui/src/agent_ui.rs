@@ -8,6 +8,7 @@ mod completion_provider;
 mod config_options;
 mod context;
 mod context_server_configuration;
+mod ai_native_conversation_item;
 mod task_environment;
 pub(crate) mod conversation_view;
 mod diagnostics;
@@ -1033,7 +1034,7 @@ mod tests {
 
         let hosted = Arc::new(FakeLanguageModelProvider::new(
             language_model::ZED_CLOUD_PROVIDER_ID,
-            language_model::ZED_CLOUD_PROVIDER_NAME,
+            language_model::ORION_CLOUD_PROVIDER_NAME,
         ));
         let claude = hosted.update_model("fake", |model| {
             model.id = LanguageModelId("claude-opus-4-6".into());
@@ -1076,7 +1077,7 @@ mod tests {
 
         let luna_only = Arc::new(FakeLanguageModelProvider::new(
             language_model::ZED_CLOUD_PROVIDER_ID,
-            language_model::ZED_CLOUD_PROVIDER_NAME,
+            language_model::ORION_CLOUD_PROVIDER_NAME,
         ));
         let luna = luna_only.update_model("fake", |model| {
             model.id = LanguageModelId("gpt-6-luna".into());
