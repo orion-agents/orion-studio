@@ -347,7 +347,7 @@ impl TaskVariables {
     }
     /// Removes the variable from the container, returning its value if it was present.
     pub fn remove(&mut self, key: &VariableName) -> Option<String> {
-        self.0.remove(key)
+        self.0.0.remove(key)
     }
     /// Clear out variables obtained from tree-sitter queries, which are prefixed with '_' character
     pub fn sweep(&mut self) {
