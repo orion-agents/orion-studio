@@ -306,8 +306,6 @@ impl ReleaseChannel {
             }
         }
     }
-        }
-    }
 
     /// Returns the query parameter for this [`ReleaseChannel`].
     pub fn release_query_param(&self) -> Option<&'static str> {
