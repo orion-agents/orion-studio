@@ -345,7 +345,7 @@ impl Render for EditPredictionButton {
                         .with_handle(self.popover_menu_handle.clone()),
                 )
             }
-            provider @ (EditPredictionProvider::Zed | EditPredictionProvider::Mercury) => {
+            provider @ (EditPredictionProvider::Orion | EditPredictionProvider::Mercury) => {
                 if edit_prediction::zed_edit_predictions_off_for_plan(self.user_store.read(cx), cx)
                 {
                     return div().hidden();
@@ -356,7 +356,7 @@ impl Render for EditPredictionButton {
                 let language = self.language.clone();
                 let project = self.project.clone();
                 let provider_name: &'static str = match provider {
-                    EditPredictionProvider::Zed => "zed",
+                    EditPredictionProvider::Orion => "zed",
                     _ => "unknown",
                 };
                 let icons = self
@@ -364,7 +364,7 @@ impl Render for EditPredictionButton {
                     .as_ref()
                     .map(|p| p.icons(cx))
                     .unwrap_or_else(|| {
-                        edit_prediction_types::EditPredictionIconSet::new(IconName::ZedPredict)
+                        edit_prediction_types::EditPredictionIconSet::new(IconName::OrionPredict)
                     });
 
                 let ep_icon;
@@ -417,7 +417,7 @@ impl Render for EditPredictionButton {
                                     source = "Edit Prediction Status Button"
                                 );
                                 window.dispatch_action(
-                                    zed_actions::OpenZedPredictOnboarding.boxed_clone(),
+                                    zed_actions::OpenOrionPredictOnboarding.boxed_clone(),
                                     cx,
                                 );
                             })),
@@ -437,7 +437,7 @@ impl Render for EditPredictionButton {
                 let show_editor_predictions = self.editor_show_predictions;
                 let user = self.user_store.read(cx).current_user();
                 let zed_cloud_has_no_active_subscription =
-                    matches!(provider, EditPredictionProvider::Zed)
+                    matches!(provider, EditPredictionProvider::Orion)
                         && self
                             .user_store
                             .read(cx)
@@ -468,7 +468,7 @@ impl Render for EditPredictionButton {
                     };
 
                 let zed_cloud_needs_sign_in =
-                    matches!(provider, EditPredictionProvider::Zed) && user.is_none();
+                    matches!(provider, EditPredictionProvider::Orion) && user.is_none();
                 let provider_unavailable = missing_token
                     || mercury_has_error
                     || zed_cloud_needs_sign_in
@@ -646,11 +646,11 @@ impl EditPredictionButton {
                 };
                 let is_current = provider == current_provider;
                 let is_disabled_zed_provider =
-                    provider == EditPredictionProvider::Zed && is_zed_provider_disabled;
+                    provider == EditPredictionProvider::Orion && is_zed_provider_disabled;
                 // Zed stays selected in settings, but checking it would imply predictions are
                 // working when the user still needs to sign in or upgrade.
                 let is_unavailable_zed_provider =
-                    provider == EditPredictionProvider::Zed && is_zed_provider_unavailable;
+                    provider == EditPredictionProvider::Orion && is_zed_provider_unavailable;
                 let fs = self.fs.clone();
 
                 menu = menu.item(
@@ -878,7 +878,7 @@ impl EditPredictionButton {
 
         menu = menu.separator().header("Privacy");
 
-        if matches!(provider, EditPredictionProvider::Zed) {
+        if matches!(provider, EditPredictionProvider::Orion) {
             if let Some(provider) = &self.edit_prediction_provider {
                 let data_collection = provider.data_collection_state(cx);
 
@@ -1023,7 +1023,7 @@ impl EditPredictionButton {
                 .as_ref()
                 .map(|p| p.icons(cx))
                 .unwrap_or_else(|| {
-                    edit_prediction_types::EditPredictionIconSet::new(IconName::ZedPredict)
+                    edit_prediction_types::EditPredictionIconSet::new(IconName::OrionPredict)
                 });
             menu = menu.item(
                 ContextMenuEntry::new("This file is excluded.")
@@ -1036,7 +1036,7 @@ impl EditPredictionButton {
         if let Some(editor_focus_handle) = self.editor_focus_handle.clone() {
             let zed_cloud_has_no_active_subscription =
                 all_language_settings(None, cx).edit_predictions.provider
-                    == EditPredictionProvider::Zed
+                    == EditPredictionProvider::Orion
                     && self
                         .user_store
                         .read(cx)
@@ -1159,7 +1159,7 @@ impl EditPredictionButton {
             let needs_sign_in = user.is_none()
                 && matches!(
                     provider,
-                    EditPredictionProvider::None | EditPredictionProvider::Zed
+                    EditPredictionProvider::None | EditPredictionProvider::Orion
                 );
 
             if needs_sign_in {
@@ -1234,7 +1234,7 @@ impl EditPredictionButton {
                 }
 
                 let zed_cloud_has_no_active_subscription =
-                    matches!(provider, EditPredictionProvider::Zed)
+                    matches!(provider, EditPredictionProvider::Orion)
                         && self
                             .user_store
                             .read(cx)
@@ -1268,7 +1268,7 @@ impl EditPredictionButton {
                                     .color(Color::Muted)
                                     .into_any_element()
                             },
-                            |_window, cx| cx.open_url(&zed_urls::upgrade_to_zed_pro_url(cx)),
+                            |_window, cx| cx.open_url(&zed_urls::upgrade_to_orion_pro_url(cx)),
                         )
                         .entry("Upgrade to Pro", None, |_window, cx| {
                             telemetry::event!(
@@ -1276,7 +1276,7 @@ impl EditPredictionButton {
                                 action = "upsell_clicked",
                                 reason = "excluded_from_plan",
                             );
-                            cx.open_url(&zed_urls::upgrade_to_zed_pro_url(cx))
+                            cx.open_url(&zed_urls::upgrade_to_orion_pro_url(cx))
                         })
                         .separator();
                 } else if let Some(usage) = self
@@ -1583,7 +1583,7 @@ pub fn set_completion_provider(fs: Arc<dyn Fs>, cx: &mut App, provider: EditPred
 pub fn get_available_providers(cx: &mut App) -> Vec<EditPredictionProvider> {
     let mut providers = Vec::new();
 
-    providers.push(EditPredictionProvider::Zed);
+    providers.push(EditPredictionProvider::Orion);
 
     let app_state = workspace::AppState::global(cx);
     if copilot::GlobalCopilotAuth::try_get_or_init(app_state, cx)
@@ -1735,7 +1735,7 @@ fn render_zeta_tab_animation(cx: &App) -> impl IntoElement {
             8.,
         ))
         .child(tab_sequence(true))
-        .child(Icon::new(IconName::ZedPredict))
+        .child(Icon::new(IconName::OrionPredict))
         .child(tab_sequence(false))
 }
 
