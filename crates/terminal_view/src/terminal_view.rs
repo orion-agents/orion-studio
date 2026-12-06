@@ -9,17 +9,10 @@ use editor::{
     ui_scrollbar_settings_from_raw,
 };
 use gpui::{
-<<<<<<< HEAD
-    Action, AnyElement, App, BoxShadow, ClipboardEntry, Corners, DismissEvent, Entity,
-    EventEmitter, ExternalPaths, FocusHandle, Focusable, Font, KeyContext, KeyDownEvent, Keystroke,
-    MouseButton, MouseDownEvent, Pixels, Point as GpuiPoint, Rems, Render, ScrollWheelEvent,
-    Styled, Subscription, Task, TaskExt, WeakEntity, actions, anchored, deferred, div,
-=======
     Action, AnyElement, App, ClipboardEntry, Corners, DismissEvent, Entity, EventEmitter,
     ExternalPaths, FocusHandle, Focusable, Font, KeyContext, KeyDownEvent, Keystroke, MouseButton,
     MouseDownEvent, Pixels, Point as GpuiPoint, Rems, Render, ScrollEvent, Styled, Subscription,
     Task, TaskExt, WeakEntity, actions, anchored, deferred, div,
->>>>>>> upstream/main
 };
 use persistence::TerminalDb;
 use project::{Project, ProjectEntryId, search::SearchQuery};
@@ -50,8 +43,7 @@ use terminal_panel::TerminalPanel;
 use terminal_path_like_target::{hover_path_like_target, open_path_like_target};
 use terminal_scrollbar::TerminalScrollHandle;
 use ui::{
-    ContextMenu, Divider, PixelChromeRadius, PixelChromeStroke, ScrollAxes, Scrollbars, Tooltip,
-    WithScrollbar,
+    ContextMenu, Divider, ScrollAxes, Scrollbars, Tooltip, WithScrollbar,
     prelude::*,
     scrollbars::{self, ScrollbarVisibility},
 };
@@ -1592,9 +1584,6 @@ impl Render for TerminalView {
                 div()
                     .id("terminal-view-container")
                     .size_full()
-                    .relative()
-                    .overflow_hidden()
-                    .rounded(PixelChromeRadius::Surface.pixels())
                     .bg(cx.theme().colors().editor_background)
                     .when_some(self.background_corner_radii, |this, radii| {
                         this.rounded_tl(radii.top_left)
@@ -1602,27 +1591,6 @@ impl Render for TerminalView {
                             .rounded_bl(radii.bottom_left)
                             .rounded_br(radii.bottom_right)
                     })
-<<<<<<< HEAD
-                    .child(TerminalElement::new(
-                        terminal_handle,
-                        terminal_view_handle,
-                        self.workspace.clone(),
-                        self.focus_handle.clone(),
-                        focused,
-                        self.should_show_cursor(focused, cx),
-                        self.block_below_cursor.clone(),
-                        self.mode.clone(),
-                    ))
-                    .child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .rounded(PixelChromeRadius::Surface.pixels())
-                            .border(PixelChromeStroke::Border.width())
-                            .border_color(cx.theme().colors().border_variant),
-                    )
-                    .when(self.content_mode(window, cx).is_scrollable(), |div| {
-=======
                     .child(
                         div()
                             .size_full()
@@ -1644,7 +1612,6 @@ impl Render for TerminalView {
                             )),
                     )
                     .when(content_mode.is_scrollable(), |div| {
->>>>>>> upstream/main
                         let colors = cx.theme().colors();
                         div.custom_scrollbars(
                             Scrollbars::for_settings::<TerminalScrollbarSettingsWrapper>()
@@ -1778,17 +1745,6 @@ impl Item for TerminalView {
                                 .top_0()
                                 .left_0()
                                 .size_full()
-                                .rounded(PixelChromeRadius::Control.pixels())
-                                .shadow(vec![
-                                    BoxShadow::new(
-                                        px(0.),
-                                        px(0.),
-                                        cx.theme().colors().border_focused,
-                                    )
-                                    .spread_radius(PixelChromeStroke::FocusRing.width())
-                                    .inset(),
-                                ])
-                                .bg(cx.theme().colors().editor_background)
                                 .child(editor)
                                 .on_action(move |_: &menu::Confirm, window, cx| {
                                     self_handle

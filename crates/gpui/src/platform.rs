@@ -208,15 +208,8 @@ impl ActivityGuard {
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 #[inline]
 pub fn guess_compositor() -> &'static str {
-<<<<<<< HEAD
-    if headless_requested(std::env::var_os("ORION_STUDIO_HEADLESS"), || {
-        std::env::var_os("ZED_HEADLESS")
-    }) {
-        return "Headless";
-=======
     if std::env::var_os("ZED_HEADLESS").is_some() {
         return "headless";
->>>>>>> upstream/main
     }
     GraphicalEnvironment::detect().guess_compositor()
 }
@@ -395,17 +388,7 @@ bitflags::bitflags! {
     }
 }
 
-<<<<<<< HEAD
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
-fn headless_requested(
-    canonical: Option<std::ffi::OsString>,
-    legacy: impl FnOnce() -> Option<std::ffi::OsString>,
-) -> bool {
-    canonical.or_else(legacy).is_some()
-}
-=======
 pub use platform_info::{OperatingSystem, PlatformInfo, PlatformTarget};
->>>>>>> upstream/main
 
 #[expect(missing_docs)]
 pub trait Platform: 'static {
@@ -4081,37 +4064,7 @@ mod frame_signal_tests {
 #[cfg(all(test, any(target_os = "linux", target_os = "freebsd")))]
 mod tests {
     use super::*;
-<<<<<<< HEAD
-    use std::{cell::Cell, collections::HashSet, os::unix::ffi::OsStringExt as _};
-
-    #[test]
-    fn test_headless_requested_prefers_canonical_presence() {
-        let legacy_read = Cell::new(false);
-        assert!(headless_requested(Some(std::ffi::OsString::new()), || {
-            legacy_read.set(true);
-            Some("legacy".into())
-        }));
-        assert!(!legacy_read.get());
-
-        let legacy_read = Cell::new(false);
-        assert!(headless_requested(
-            Some(std::ffi::OsString::from_vec(vec![0xff])),
-            || {
-                legacy_read.set(true);
-                Some("legacy".into())
-            }
-        ));
-        assert!(!legacy_read.get());
-    }
-
-    #[test]
-    fn test_headless_requested_falls_back_only_when_canonical_is_missing() {
-        assert!(headless_requested(None, || Some("legacy".into())));
-        assert!(!headless_requested(None, || None));
-    }
-=======
     use gpui_util::collections::FxHashSet;
->>>>>>> upstream/main
 
     #[test]
     fn test_refresh_interval_from_hz() {

@@ -377,44 +377,11 @@ impl NodeRuntime {
         };
 
         let instance = if options.allow_binary_download {
-<<<<<<< HEAD
-            let (log_level, why_using_managed) = match system_node_error {
-                Some(err @ DetectError::Other(_)) => (Level::Warn, err.to_string()),
-                Some(err @ DetectError::NotInPath(_)) => (Level::Info, err.to_string()),
-                None => (
-                    Level::Info,
-                    "`node.ignore_system_version` is `true` in settings".to_string(),
-                ),
-            };
-            match ManagedNodeRuntime::install_if_needed(&state.http).await {
-                Ok(instance) => {
-                    log::log!(
-                        log_level,
-                        "using Orion Studio managed Node.js at {} since {}",
-                        instance.installation_path.display(),
-                        why_using_managed
-                    );
-                    Box::new(instance) as Box<dyn NodeRuntimeTrait>
-                }
-                Err(err) => {
-                    // failure case is cached, since downloading + installing may be expensive. The
-                    // downside of this is that it may fail due to an intermittent network issue.
-                    //
-                    // TODO: Have `install_if_needed` indicate which failure cases are retryable
-                    // and/or have shared tracking of when internet is available.
-                    Box::new(UnavailableNodeRuntime {
-                        error_message: format!(
-                            "failure while downloading and/or installing Orion Studio managed Node.js, \
-                            restart Orion Studio to retry: {}",
-                            err
-                        )
-=======
             // Only resource acquisition has the caller's permission context.
             Box::new(UnavailableNodeRuntime {
                 error_message:
                     "bundled Node.js must be acquired through the managed resource store"
                         .to_owned()
->>>>>>> upstream/main
                         .into(),
             }) as Box<dyn NodeRuntimeTrait>
         } else if let Some(system_node_error) = system_node_error {
@@ -813,7 +780,7 @@ impl ManagedNodeRuntime {
                         Ok(true)
                     } else {
                         log::warn!(
-                            "Orion Studio managed Node.js binary at {} failed check with output: {:?}",
+                            "Zed managed Node.js binary at {} failed check with output: {:?}",
                             node_binary.display(),
                             output
                         );
@@ -822,12 +789,7 @@ impl ManagedNodeRuntime {
                 }
                 Err(err) => {
                     log::warn!(
-<<<<<<< HEAD
-                        "Orion Studio managed Node.js binary at {} failed check, so re-downloading it. \
-                        Error: {}",
-=======
                         "Zed managed Node.js binary at {} failed check. Error: {}",
->>>>>>> upstream/main
                         node_binary.display(),
                         err
                     );

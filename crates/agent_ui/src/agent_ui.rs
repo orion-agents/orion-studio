@@ -3,7 +3,6 @@ pub mod agent_connection_store;
 mod agent_diff;
 mod agent_panel;
 mod agent_registry_ui;
-mod ai_native_conversation_item;
 mod buffer_codegen;
 mod completion_provider;
 mod config_options;
@@ -23,11 +22,7 @@ mod model_search;
 mod model_selector;
 mod model_selector_popover;
 mod profile_selector;
-<<<<<<< HEAD
-mod task_environment;
-=======
 mod system_notifications;
->>>>>>> upstream/main
 mod terminal_codegen;
 mod terminal_inline_assistant;
 pub mod terminal_thread_metadata_store;
@@ -81,20 +76,16 @@ pub use crate::agent_panel::{
     AgentPanel, AgentPanelEvent, AgentPanelTerminalInfo, TerminalId, ThreadTitleRegenerationResult,
 };
 use crate::agent_registry_ui::AgentRegistryPage;
-pub use crate::ai_native_conversation_item::AiNativeConversationItem;
 pub use crate::inline_assistant::InlineAssistant;
 pub use crate::message_editor::MessageEditorEvent;
 pub use crate::thread_metadata_store::ThreadId;
 pub use agent_diff::{AgentDiffPane, AgentDiffToolbar};
 pub use conversation_view::open_markdown_in_workspace;
-pub use conversation_view::{
-    CENTER_READING_COLUMN_WIDTH, ConversationSurface, ConversationView, StateChange,
-};
+pub use conversation_view::{ConversationView, StateChange};
 pub use external_source_prompt::ExternalSourcePrompt;
 pub(crate) use mode_selector::ModeSelector;
 pub(crate) use model_selector::ModelSelector;
 pub(crate) use model_selector_popover::ModelSelectorPopover;
-pub use task_environment::{TaskEnvironmentPanel, ToggleTaskEnvironment};
 pub use thread_import::{
     AcpThreadImportOnboarding, CrossChannelImportOnboarding, ThreadImportModal,
     channels_with_threads, import_threads_from_other_channels,
@@ -404,7 +395,7 @@ actions!(
         ScrollOutputToNextMessage,
         /// Toggles in-thread search over the current agent thread's contents.
         ToggleSearch,
-        /// Import agent threads from other Orion Studio release channels (e.g. Preview, Nightly).
+        /// Import agent threads from other Zed release channels (e.g. Preview, Nightly).
         ImportThreadsFromOtherChannels,
         /// Starts a new terminal thread.
         NewTerminalThread,
@@ -534,7 +525,7 @@ pub enum Agent {
 
 impl From<AgentId> for Agent {
     fn from(id: AgentId) -> Self {
-        if agent::is_native_agent_id(id.as_ref()) {
+        if id.as_ref() == agent::ZED_AGENT_ID.as_ref() {
             return Self::NativeAgent;
         }
         #[cfg(any(test, feature = "test-support"))]
@@ -548,7 +539,7 @@ impl From<AgentId> for Agent {
 impl Agent {
     pub fn id(&self) -> AgentId {
         match self {
-            Self::NativeAgent => agent::ORION_AGENT_ID.clone(),
+            Self::NativeAgent => agent::ZED_AGENT_ID.clone(),
             Self::Custom { id } => id.clone(),
             #[cfg(any(test, feature = "test-support"))]
             Self::Stub => "stub".into(),
@@ -561,7 +552,7 @@ impl Agent {
 
     pub fn label(&self) -> SharedString {
         match self {
-            Self::NativeAgent => "Orion Agent".into(),
+            Self::NativeAgent => "Zed Agent".into(),
             Self::Custom { id, .. } => id.0.clone(),
             #[cfg(any(test, feature = "test-support"))]
             Self::Stub => "Stub Agent".into(),
@@ -688,8 +679,6 @@ pub fn init(
         init_language_model_settings(cx);
     }
     agent_panel::init(cx);
-    ai_native_conversation_item::init(cx);
-    task_environment::init(cx);
     context_server_configuration::init(language_registry, fs.clone(), cx);
     thread_metadata_store::init(cx);
     terminal_thread_metadata_store::init(cx);
@@ -897,12 +886,11 @@ fn update_command_palette_filter(cx: &mut App) {
             filter.hide_namespace("agents");
             filter.hide_namespace("assistant");
             filter.hide_namespace("copilot");
-            // Retain the legacy namespace because existing keymaps address it directly.
             filter.hide_namespace("zed_predict_onboarding");
             filter.hide_namespace("edit_prediction");
 
             filter.hide_action_types(&edit_prediction_actions);
-            filter.hide_action_types(&[TypeId::of::<zed_actions::OpenOrionPredictOnboarding>()]);
+            filter.hide_action_types(&[TypeId::of::<zed_actions::OpenZedPredictOnboarding>()]);
         } else {
             if agent_enabled {
                 filter.show_namespace("agent");
@@ -925,7 +913,7 @@ fn update_command_palette_filter(cx: &mut App) {
                     filter.show_namespace("copilot");
                     filter.show_action_types(edit_prediction_actions.iter());
                 }
-                EditPredictionProvider::Orion
+                EditPredictionProvider::Zed
                 | EditPredictionProvider::Codestral
                 | EditPredictionProvider::Ollama
                 | EditPredictionProvider::OpenAiCompatibleApi
@@ -936,8 +924,8 @@ fn update_command_palette_filter(cx: &mut App) {
                 }
             }
 
-            filter.show_namespace("orion_predict_onboarding");
-            filter.show_action_types(&[TypeId::of::<zed_actions::OpenOrionPredictOnboarding>()]);
+            filter.show_namespace("zed_predict_onboarding");
+            filter.show_action_types(&[TypeId::of::<zed_actions::OpenZedPredictOnboarding>()]);
 
             filter.show_namespace("multi_workspace");
         }
@@ -1476,15 +1464,6 @@ mod tests {
                 id: "my-agent".into(),
             },
         );
-    }
-
-    #[test]
-    fn test_native_agent_identity_writes_orion_and_reads_legacy_zed_id() {
-        assert_eq!(
-            Agent::from(agent::LEGACY_ZED_AGENT_ID.clone()),
-            Agent::NativeAgent
-        );
-        assert_eq!(Agent::NativeAgent.id(), agent::ORION_AGENT_ID.clone());
     }
 
     #[test]

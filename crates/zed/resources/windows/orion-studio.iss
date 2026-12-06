@@ -71,7 +71,6 @@ Name: "{app}"; AfterInstall: DisableAppDirInheritance
 Source: "{#ResourcesDir}\orion-studio.exe"; DestDir: "{code:GetInstallDir}"; Flags: ignoreversion
 Source: "{#ResourcesDir}\bin\*"; DestDir: "{code:GetInstallDir}\bin"; Flags: ignoreversion
 Source: "{#ResourcesDir}\tools\*"; DestDir: "{app}\tools"; Flags: ignoreversion
-<<<<<<< HEAD:crates/zed/resources/windows/orion-studio.iss
 #ifexist ResourcesDir + "\appx\orion_studio_explorer_command_injector.appx"
 Source: "{#ResourcesDir}\appx\orion_studio_explorer_command_injector.dll"; DestDir: "{app}\appx"; Flags: ignoreversion; Check: IsWindows11OrLater
 Source: "{#ResourcesDir}\appx\orion_studio_explorer_command_injector.appx"; DestDir: "{app}\appx"; BeforeInstall: RemoveAppxPackage; AfterInstall: AddAppxPackage; Flags: ignoreversion; Check: IsWindows11OrLater
@@ -79,9 +78,6 @@ Source: "{#ResourcesDir}\appx\orion_studio_explorer_command_injector.appx"; Dest
 #ifexist ResourcesDir + "\amd_ags_x64.dll"
 Source: "{#ResourcesDir}\amd_ags_x64.dll"; DestDir: "{app}"; Flags: ignoreversion
 #endif
-=======
-Source: "{#ResourcesDir}\appx\*"; DestDir: "{app}\appx";  BeforeInstall: RemoveAppxPackage; AfterInstall: AddAppxPackage; Flags: ignoreversion; Check: IsWindows11OrLater
->>>>>>> upstream/main:crates/zed/resources/windows/zed.iss
 #ifexist ResourcesDir + "\x64\OpenConsole.exe"
 Source: "{#ResourcesDir}\x64\OpenConsole.exe"; DestDir: "{code:GetInstallDir}\x64"; Flags: ignoreversion
 #endif

@@ -5,44 +5,7 @@ const consentInstance = document.querySelector(
   'meta[name="consent-io-instance"]',
 )?.content;
 
-const isConfiguredValue = (value) => {
-  if (typeof value !== "string") return false;
-  const normalizedValue = value.trim();
-  return (
-    normalizedValue.length > 0 && !/^#[a-z0-9_-]+#$/i.test(normalizedValue)
-  );
-};
-
 document.addEventListener("DOMContentLoaded", () => {
-<<<<<<< HEAD
-  if (
-    !isConfiguredValue(consentInstance) ||
-    typeof window.c15t?.getOrCreateConsentRuntime !== "function"
-  ) {
-    return;
-  }
-
-  const { getOrCreateConsentRuntime } = window.c15t;
-
-  const scripts = [];
-  if (isConfiguredValue(amplitudeKey)) {
-    scripts.push({
-      id: "amplitude",
-      src: `https://cdn.amplitude.com/script/${amplitudeKey}.js`,
-      category: "measurement",
-      onLoad: () => {
-        window.amplitude.init(amplitudeKey, {
-          fetchRemoteConfig: true,
-          autocapture: true,
-        });
-      },
-    });
-  }
-
-  const { consentStore } = getOrCreateConsentRuntime({
-    mode: "c15t",
-    backendURL: consentInstance,
-=======
   if (!consentInstance || consentInstance.length === 0) return;
 
   // Calls queue on this array until the c15t script tag replaces it with the
@@ -53,12 +16,23 @@ document.addEventListener("DOMContentLoaded", () => {
   // The banner is the markup in index.hbs, so c15t's stock UI stays off.
   c15t("config", {
     ui: false,
->>>>>>> upstream/main
     consentCategories: ["necessary", "measurement", "marketing"],
     storageConfig: {
       crossSubdomain: true,
     },
-    scripts,
+    scripts: [
+      {
+        id: "amplitude",
+        src: `https://cdn.amplitude.com/script/${amplitudeKey}.js`,
+        category: "measurement",
+        onLoad: () => {
+          window.amplitude.init(amplitudeKey, {
+            fetchRemoteConfig: true,
+            autocapture: true,
+          });
+        },
+      },
+    ],
   });
 
   const banner = document.getElementById("c15t-banner");

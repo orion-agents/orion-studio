@@ -1,61 +1,20 @@
 ---
-<<<<<<< HEAD
-title: AI Coding Agent - Orion Studio Agent Panel
-description: Use Orion Studio's AI coding agent to generate, refactor, and debug code with tool calling, checkpoints, and multi-model support.
-=======
 title: AI Coding Agent - Zed Agent Panel
 description: Use Zed's AI coding agent to generate, refactor, and debug code with tool calling and multi-model support.
->>>>>>> upstream/main
 ---
 
 # Agent Panel
 
 The Agent Panel is where you interact with AI agents that can read, write, and run code in your project.
-It's the core of Orion Studio's AI code editing experience — use it for code generation, refactoring, debugging, documentation, and general questions.
+It's the core of Zed's AI code editing experience — use it for code generation, refactoring, debugging, documentation, and general questions.
 
 Open it with {#action agent::NewThread} from [the Command Palette](../command-palette.md) or click the ✨ icon in the status bar.
 
-## AI Native Layout {#ai-native}
-
-Orion Studio ships three panel layouts, switchable from **Panel Layout** in the user menu:
-
-- **Classic** — editor-first. Panels sit on the left, the Agent Panel opens on the right.
-- **Agentic** — the Agent Panel and Threads Sidebar share the left side.
-- **AI Native** — conversation-first. The Threads Sidebar moves to the left, the current task's conversation is the center of the window, and a tab-free **Task Environment** panel docks on the right.
-
-AI Native (or the {#action workspace::UseAiNativeLayout} action) is for work where the thread *is* the task. The Agent Panel keeps owning your threads, its ACP session, and message persistence, but it stands down from the dock so the same conversation is rendered in the center pane — there is only ever one live conversation surface on screen. If you trigger an action that would normally focus the Agent Panel, focus goes to the center conversation instead.
-
-The center surface follows whatever the current thread is. Agent threads show the conversation, plan, tool activity, approvals, and the Composer; a [Terminal Thread](./terminal-threads.md) shows its terminal, labelled as a terminal rather than presented as a conversation.
-
-New conversations start by choosing the agent: the **New conversation** entry, the empty state's button, and the task header's agent badge all open the same chooser, which lists the native agent, your configured external agents, and a terminal — plus **Manage agents…** for the ACP registry. A one-off pick here does not change the panel's remembered agent, and once a thread has messages its agent is fixed: start a new conversation to use a different one.
-
-### Task Environment {#task-environment}
-
-The right dock holds a single, tab-free **Task Environment** panel. It shows the facts for the current task only, as expandable rows — there are no tabs, and no second IDE inside it:
-
-| Row | Shows |
-| --- | --- |
-| **Changes** | Files the current task touched, with an `A`/`M`/`D` status and `+/-` line counts. Selecting a file previews its diff **in place**, on the right. |
-| **Local worktree** | The worktree the task is bound to. Hidden when no project is open. |
-| **Branch** | The branch, its upstream, and ahead/behind counts. Hidden when the project has no Git repository. |
-| **Commit or push** | The branch/upstream summary and how many task changes a commit would include, with an **Open Git in Code Workspace** action. Committing itself stays in the code workspace. |
-| **Plan** | The plan the agent published, with completed and total steps. Hidden until the agent publishes one. |
-| **Subagents** | Subagent sessions this task spawned, with each one's status. Hidden when there are none. |
-| **Sources** | The context attached to this task's Composer. Adding or removing context stays a Composer action. |
-
-Rows without real data are hidden rather than shown empty: the panel never invents a branch, a plan, or a count.
-
-### Code on demand {#code-on-demand}
-
-Selecting a file under **Changes** previews its diff on the right; it never opens an editor and never brings a tab bar back. Full editing, Git history, and hunk review are an explicit trip: **Open review in Code Workspace** asks first — your conversation, draft, queued messages, scroll position, and open files all survive the trip — and then opens the usual Agentic layout. **Return to task** (in the title bar's layout menu, or the panel's **Back to task** button) brings you back to the *same* task.
-
-AI Native obeys the same capability rules as the rest of the Agent Panel: session modes and model or reasoning configuration only appear when the connected agent declares them, and permission prompts and questions use the options the agent actually offered.
-
 ## Getting Started {#getting-started}
 
-If you're using the Agent Panel for the first time, configure either a model for the [Orion Studio Agent](./zed-agent.md) or an [External Agent](./external-agents.md).
+If you're using the Agent Panel for the first time, configure either a model for the [Zed Agent](./zed-agent.md) or an [External Agent](./external-agents.md).
 
-- Use [LLM Providers](./llm-providers.md) for API access, subscriptions, gateways, local models, and operator-deployed Orion model services.
+- Use [LLM Providers](./llm-providers.md) for Zed-hosted models, API access, subscriptions, gateways, and local models.
 - Use [External Agents](./external-agents.md) for ACP-integrated agents.
 - Use [AI Quick Start](./quick-start.md) if you are not sure which path to choose.
 
@@ -72,14 +31,14 @@ The sections below cover what you can do from here.
 
 ### Creating New Threads {#new-thread}
 
-By default, the Agent Panel uses Orion Studio's first-party agent.
+By default, the Agent Panel uses Zed's first-party agent.
 
 Start a new thread with {#kb agent::NewThread}, or open the "New Thread…" menu using the agent selector button on the left (in the empty state) or the `+` icon in the top-right of the panel toolbar. You can also open that menu with {#kb agent::ToggleNewThreadMenu}.
 
 From the "New Thread…" menu you can:
 
-- Pick **Orion Studio Agent** or any installed [External Agent](./external-agents.md) to start a new thread with that agent.
-- Choose **New From Summary** to start a fresh Orion Studio Agent thread seeded with a summary of the current conversation — useful for compacting long threads as you approach the context window limit.
+- Pick **Zed Agent** or any installed [External Agent](./external-agents.md) to start a new thread with that agent.
+- Choose **New From Summary** to start a fresh Zed Agent thread seeded with a summary of the current conversation — useful for compacting long threads as you approach the context window limit.
 - Choose **Terminal** to open a terminal thread directly in the Agent Panel — see [Terminal Threads](#terminal-threads) for details.
 
 {#action agent::NewExternalAgentThread} creates a new thread with the specified External Agent id.
@@ -105,7 +64,7 @@ You can click on the card that contains your message and re-submit it with an ad
 
 Messages sent while the agent is in the generating state get, by default, queued.
 
-By default, queued messages get sent once the agent finishes generating. If you want a queued message to reach the Orion Studio Agent sooner—interrupting it at its next step (usually between a tool call and a response) rather than waiting for it to finish—toggle "Steer" on that message. Steering is only available for the Orion Studio Agent, since Orion Studio can't detect turn boundaries for external agents.
+By default, queued messages get sent once the agent finishes generating. If you want a queued message to reach the Zed Agent sooner—interrupting it at its next step (usually between a tool call and a response) rather than waiting for it to finish—toggle "Steer" on that message. Steering is only available for the Zed Agent, since Zed can't detect turn boundaries for external agents.
 
 You can edit or remove (an individual or all) queued messages.
 You can also still interrupt the agent immediately if you want by either clicking on the stop button or by clicking the "Send Now" (double-enter) on a queued message.
@@ -149,7 +108,7 @@ If the operating system rejects the request, Zed logs the reason and continues w
 
 ### Get Notified {#get-notified}
 
-If you send a prompt to the Agent and then put Orion Studio in the background, you can choose to be notified when its generation wraps up via:
+If you send a prompt to the Agent and then put Zed in the background, you can choose to be notified when its generation wraps up via:
 
 - a visual desktop notification from your operating system
 - a sound notification
@@ -183,7 +142,7 @@ The agent can search your codebase to find relevant context, but providing it ex
 Add context by typing `@` in the message editor.
 You can mention files, directories, symbols, previous threads, [skills](./skills.md), diagnostics, branch diffs, and URLs to fetch.
 
-When you paste multi-line code selections copied from a buffer, Orion Studio automatically formats them as @-mentions with the file context.
+When you paste multi-line code selections copied from a buffer, Zed automatically formats them as @-mentions with the file context.
 To paste content without this automatic formatting, use {#kb agent::PasteRaw} to paste raw text directly.
 
 ### Selection as Context
@@ -200,9 +159,9 @@ Copying an image and pasting it is also supported.
 
 ## Token Usage and Compaction {#token-usage}
 
-Orion Studio surfaces how many tokens you are consuming for your currently active thread near the profile selector in the panel's message editor.
+Zed surfaces how many tokens you are consuming for your currently active thread near the profile selector in the panel's message editor.
 
-Orion Studio automatically compacts long Orion Studio Agent threads as they approach the configured token threshold. Compaction summarizes earlier messages and replaces them in the model context with that summary, leaving more room for the next turn. The thread shows a **Context Compacted** entry that you can expand to inspect the summary. You can compact manually by typing `/compact` in the message editor.
+Zed automatically compacts long Zed Agent threads as they approach the configured token threshold. Compaction summarizes earlier messages and replaces them in the model context with that summary, leaving more room for the next turn. The thread shows a **Context Compacted** entry that you can expand to inspect the summary. You can compact manually by typing `/compact` in the message editor.
 
 If the selected model's context window is too small for automatic compaction (less than 80000 tokens), a banner appears above the message editor as you approach the token limit. Use **Start New Thread** from that banner, or choose **New From Summary** from the New Thread menu (the `+` button on the top right), to continue in a new thread seeded with a summary. You can also @-mention a past thread in a new one.
 
@@ -210,17 +169,13 @@ Configure automatic compaction with `agent.auto_compact`. See [Agent Settings](.
 
 ## Changing Models {#changing-models}
 
-After you've configured your LLM providers—through [API access](./use-api-access.md), subscriptions, gateways, local models, or an [operator-deployed Orion model service](../account/zed-hosted-models.md)—you can switch between their models by clicking on the model selector on the message editor or by using the {#kb agent::ToggleModelSelector} keybinding.
+After you've configured your LLM providers—either via [API access](./use-api-access.md) or through [Zed-hosted models](../account/zed-hosted-models.md)—you can switch between their models by clicking on the model selector on the message editor or by using the {#kb agent::ToggleModelSelector} keybinding.
 
-<<<<<<< HEAD
-> The same model can be offered through multiple configured providers—for example, through OpenRouter, Anthropic directly, or an operator-deployed Orion service.
-=======
 Picking a model in the Zed Agent also saves it as `agent.default_model`, so new threads start with it. Thinking, effort, and fast mode changes are saved too when the thread is on your default model.
 
 To change the model, profile, or thinking effort for the current thread only, pick it with {#kb menu::SecondaryConfirm} instead of `Enter`, or hold `Cmd` on macOS (`Ctrl` on Linux and Windows) while you click it. The thread is then thread-only: nothing you change in it is saved as a default, and a dot appears next to the selectors. To leave thread-only mode, click the dot and choose Reset to Defaults ({#action agent::ResetThreadToDefaults}) to go back to your defaults, or Save as Default ({#action agent::SaveThreadAsDefaults}) to make what the thread is on your new defaults.
 
 > The same model can be offered via multiple providers - for example, Claude Sonnet 4.5 is available via Zed Pro, OpenRouter, Anthropic directly, and more.
->>>>>>> upstream/main
 > Make sure you've selected the correct model **_provider_** for the model you'd like to use, delineated by the logo to the left of the model in the model selector.
 
 ### Favoriting Models
@@ -231,9 +186,9 @@ Cycle through your favorites with {#kb agent::CycleFavoriteModels} without openi
 
 ## Using Tools and Profiles {#using-tools}
 
-The Agent Panel supports tool calling, which enables agentic editing. Orion Studio includes [built-in tools](./tools.md) for searching your codebase, editing files, running terminal commands, and more.
+The Agent Panel supports tool calling, which enables agentic editing. Zed includes [built-in tools](./tools.md) for searching your codebase, editing files, running terminal commands, and more.
 
-Use [Agent Profiles](./agent-profiles.md) to choose which built-in tools and MCP tools are available in an Orion Studio Agent thread. Use [Tool Permissions](./tool-permissions.md) to control whether permission-gated tool calls are allowed, denied, or confirmed.
+Use [Agent Profiles](./agent-profiles.md) to choose which built-in tools and MCP tools are available in a Zed Agent thread. Use [Tool Permissions](./tool-permissions.md) to control whether permission-gated tool calls are allowed, denied, or confirmed.
 
 You can add external tools with [MCP Servers](./mcp.md).
 
@@ -243,12 +198,12 @@ Tool calling needs to be individually supported by each model and model provider
 Therefore, despite the presence of built-in tools, some models may not have the ability to pick them up.
 You should see a "No tools" label if you select a model that falls into this case.
 
-[Operator-deployed Orion model services](../account/zed-hosted-models.md) can expose tool-capable models. Availability depends on the deployed models and routing configuration.
+All [Zed-hosted models](../account/zed-hosted-models.md) support tool calling out-of-the-box.
 
 ### MCP Servers {#mcp-servers}
 
 Similarly to the built-in tools, some models may not support all tools included in a given MCP Server.
-Orion Studio's UI will inform you about this via a warning icon that appears close to the model selector.
+Zed's UI will inform you about this via a warning icon that appears close to the model selector.
 
 ## Errors and Debugging {#errors-and-debugging}
 
@@ -258,19 +213,17 @@ You can also open threads as Markdown by clicking on the file icon button, to th
 
 ## Feedback {#feedback}
 
-If the build operator has configured a feedback endpoint, you can rate agent
-responses to provide feedback on the system prompt and tools.
+You can rate agent responses to help improve Zed's system prompt and tools.
 
-> **Warning:** On a deployment with feedback enabled, rating an AI response can
-> send the conversation thread to the endpoint configured by that deployment's
-> operator. The conversation thread can include your messages, AI responses,
-> thread metadata, and installation metadata.
+> **Warning:** Rating an AI response sends the conversation thread to Zed. The
+> conversation thread includes your messages, AI responses, and thread metadata.
 > See [Feedback and Training Data](./ai-improvement.md) and
 > [AI Privacy](./privacy-and-security.md) for more information.
-> Verify the endpoint, privacy policy, and retention terms before rating. No
-> public Orion feedback service is assumed to be deployed.
+> **_If you don't want data persisted on Zed's servers, don't rate_**.
+> We will not collect data for improving Zed's agent experience without you
+> explicitly rating responses.
 
-When feedback is configured, rate responses with the thumbs up/down controls at the end of each response.
+To help improve Zed's system prompt and tools, rate responses with the thumbs up/down controls at the end of each response.
 In case of a thumbs down, a new text area will show up where you can add more specifics about what happened.
 
 You can provide feedback on the thread at any point after the agent responds, and multiple times within the same thread.

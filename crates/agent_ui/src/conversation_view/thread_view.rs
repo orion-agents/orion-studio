@@ -46,13 +46,8 @@ use notifications::status_toast::StatusToast;
 use project::ResolvedPath;
 use settings::update_settings_file_with_completion;
 use ui::{
-<<<<<<< HEAD
-    ButtonLike, CalloutBorderPosition, Checkbox, PixelChromeRadius, PixelChromeStroke,
-    SpinnerLabel, SpinnerVariant, SplitButton, SplitButtonStyle, Tab, ToggleState,
-=======
     ButtonLike, CalloutBorderPosition, Checkbox, Indicator, SpinnerLabel, SpinnerVariant,
     SplitButton, SplitButtonStyle, Tab, ToggleState,
->>>>>>> upstream/main
 };
 use url::Url;
 use util::markdown::source_position_from_fragment;
@@ -2708,7 +2703,7 @@ impl ThreadView {
                 ThreadError::ZedPaymentRequired => (
                     "payment_required",
                     None,
-                    "You reached your free usage limit. Upgrade to Orion Pro for more prompts."
+                    "You reached your free usage limit. Upgrade to Zed Pro for more prompts."
                         .into(),
                 ),
                 ThreadError::Refusal => {
@@ -5314,9 +5309,9 @@ impl ThreadView {
                     .pt_1p5()
                     .mb_1p5()
                     .gap_1p5()
-                    .border(PixelChromeStroke::Border.width())
+                    .border_1()
                     .border_color(gpui::transparent_black())
-                    .rounded(PixelChromeRadius::Surface.pixels())
+                    .rounded_sm()
                     .child(header)
                     .when_some(details, |this, (summary, error)| {
                         this.border_color(self.tool_card_border_color(cx))
@@ -5731,7 +5726,7 @@ impl ThreadView {
             .map(|this| {
                 if has_messages {
                     this.on_action(cx.listener(Self::expand_message_editor))
-                        .border_t(PixelChromeStroke::Border.width())
+                        .border_t_1()
                         .border_color(cx.theme().colors().border)
                         .when(editor_expanded, |this| this.h(vh(0.8, window)))
                 } else {
@@ -7202,13 +7197,13 @@ impl ThreadView {
         let following = self.is_following(cx);
 
         let tooltip_label = if following {
-            if agent::is_native_agent_id(self.agent_id.as_ref()) {
+            if self.agent_id.as_ref() == agent::ZED_AGENT_ID.as_ref() {
                 format!("Stop Following the {}", self.agent_id)
             } else {
                 format!("Stop Following {}", self.agent_id)
             }
         } else {
-            if agent::is_native_agent_id(self.agent_id.as_ref()) {
+            if self.agent_id.as_ref() == agent::ZED_AGENT_ID.as_ref() {
                 format!("Follow the {}", self.agent_id)
             } else {
                 format!("Follow {}", self.agent_id)
@@ -7688,33 +7683,6 @@ impl ThreadView {
         .flex_grow_1()
     }
 
-    /// Wraps a timeline entry in the center-stage card shell.
-    ///
-    /// The dock presents agent activity as bare rows inside a narrow panel; the
-    /// center stage presents the same entries as cards in a task timeline, which
-    /// is what makes tool calls and approval prompts read as first-class objects
-    /// rather than incidental lines. State, actions and focus tracking are
-    /// untouched — only the surrounding chrome differs.
-    fn center_stage_card(
-        element: AnyElement,
-        surface: super::ConversationSurface,
-        cx: &App,
-    ) -> AnyElement {
-        if !surface.is_center() {
-            return element;
-        }
-        let colors = cx.theme().colors();
-        div()
-            .w_full()
-            .rounded_lg()
-            .border_1()
-            .border_color(colors.border)
-            .bg(colors.panel_background)
-            .p_2()
-            .child(element)
-            .into_any()
-    }
-
     fn render_entry(
         &self,
         entry_ix: usize,
@@ -7723,11 +7691,7 @@ impl ThreadView {
         window: &Window,
         cx: &Context<Self>,
     ) -> AnyElement {
-<<<<<<< HEAD
-        let surface = self.surface(cx);
-=======
         let is_thread_bottom = entry_ix + 1 == total_entries;
->>>>>>> upstream/main
         let is_indented = entry.is_indented();
         let is_first_indented = is_indented
             && self
@@ -8013,7 +7977,7 @@ impl ThreadView {
                     cx,
                 );
 
-                let element = if let Some(handle) = self
+                if let Some(handle) = self
                     .entry_view_state
                     .read(cx)
                     .entry(entry_ix)
@@ -8022,9 +7986,7 @@ impl ThreadView {
                     tool_call.track_focus(&handle).into_any()
                 } else {
                     tool_call.into_any()
-                };
-
-                Self::center_stage_card(element, surface, cx)
+                }
             }
             AgentThreadEntry::Elicitation(elicitation_id) => {
                 let thread = self.thread.read(cx);
@@ -8033,7 +7995,7 @@ impl ThreadView {
                 {
                     let elicitation = self.render_elicitation(entry_ix, elicitation, window, cx);
 
-                    let element = if let Some(handle) = self
+                    if let Some(handle) = self
                         .entry_view_state
                         .read(cx)
                         .entry(entry_ix)
@@ -8042,9 +8004,7 @@ impl ThreadView {
                         elicitation.track_focus(&handle).into_any()
                     } else {
                         elicitation.into_any()
-                    };
-
-                    Self::center_stage_card(element, surface, cx)
+                    }
                 } else {
                     Empty.into_any()
                 }
@@ -8475,7 +8435,7 @@ impl ThreadView {
                 (self.is_subagent() && self.is_thread_feedback_enabled(cx)).then(|| {
                     let feedback = self.thread_feedback.feedback;
                     let tooltip_meta =
-                        "Rating the thread sends all of your current conversation to the Orion Studio team.";
+                        "Rating the thread sends all of your current conversation to the Zed team.";
 
                     h_flex()
                         .child(
@@ -9836,47 +9796,12 @@ impl ThreadView {
             .when(layout == ToolCallLayout::Standalone, |this| {
                 this.my_1p5()
                     .mx_5()
-                    .border(PixelChromeStroke::Border.width())
+                    .border_1()
                     .when(tool_failed || command_failed, |card| card.border_dashed())
                     .border_color(border_color)
-                    .rounded(PixelChromeRadius::Surface.pixels())
+                    .rounded_md()
             })
             .overflow_hidden()
-<<<<<<< HEAD
-            .child(header)
-            .when(is_expanded && terminal_view.is_some(), |this| {
-                this.child(
-                    div()
-                        .pt_2()
-                        .border_t_1()
-                        .when(tool_failed || command_failed, |card| card.border_dashed())
-                        .border_color(border_color)
-                        .bg(cx.theme().colors().editor_background)
-                        .rounded_bl(PixelChromeRadius::Surface.pixels())
-                        .rounded_br(PixelChromeRadius::Surface.pixels())
-                        .text_ui_sm(cx)
-                        .h_full()
-                        .children(terminal_view.map(|terminal_view| {
-                            let element = if terminal_view
-                                .read(cx)
-                                .content_mode(window, cx)
-                                .is_scrollable()
-                            {
-                                div().h_72().child(terminal_view).into_any_element()
-                            } else {
-                                terminal_view.into_any_element()
-                            };
-
-                            div()
-                                .on_action(cx.listener(|_this, _: &NewTerminal, window, cx| {
-                                    window.dispatch_action(NewThread.boxed_clone(), cx);
-                                    cx.stop_propagation();
-                                }))
-                                .child(element)
-                                .into_any_element()
-                        })),
-                )
-=======
             .map(|this| {
                 // In the floating row, the header (which shows the full
                 // command) scrolls together with the output, so neither can
@@ -9894,7 +9819,6 @@ impl ThreadView {
                 } else {
                     this.child(header).children(terminal_content)
                 }
->>>>>>> upstream/main
             })
             .when_some(permission_request, |this, request| {
                 let is_first = self.is_first_tool_call(active_session_id, &tool_call.id, cx);
@@ -10202,7 +10126,7 @@ impl ThreadView {
                                             .pl_0p5()
                                             .gap_1()
                                             .justify_between()
-                                            .rounded(PixelChromeRadius::Control.pixels())
+                                            .rounded_xs()
                                             .hover(|s| s.bg(cx.theme().colors().element_hover))
                                             .child(input_output_header(input_header.into()))
                                             .child(
@@ -10387,8 +10311,7 @@ impl ThreadView {
                             .justify_between()
                             .when(use_card_layout, |this| {
                                 this.p_0p5()
-                                    .rounded_tl(PixelChromeRadius::Surface.pixels())
-                                    .rounded_tr(PixelChromeRadius::Surface.pixels())
+                                    .rounded_t(rems_from_px(5_f32))
                                     .bg(self.tool_card_header_bg(cx))
                             })
                             .child(self.render_tool_call_label(
@@ -10577,8 +10500,8 @@ impl ThreadView {
                     this
                 } else if use_card_layout {
                     this.my_1p5()
-                        .rounded(PixelChromeRadius::Surface.pixels())
-                        .border(PixelChromeStroke::Border.width())
+                        .rounded_md()
+                        .border_1()
                         .when(failed_or_canceled, |this| this.border_dashed())
                         .border_color(self.tool_card_border_color(cx))
                         .bg(cx.theme().colors().editor_background)
@@ -12701,8 +12624,8 @@ impl ThreadView {
 
         v_flex()
             .w_full()
-            .rounded(PixelChromeRadius::Surface.pixels())
-            .border(PixelChromeStroke::Border.width())
+            .rounded_md()
+            .border_1()
             .when(has_no_title_or_canceled, |this| this.border_dashed())
             .border_color(self.tool_card_border_color(cx))
             .overflow_hidden()
@@ -12724,7 +12647,7 @@ impl ThreadView {
                             .size_full()
                             .gap_2()
                             .justify_between()
-                            .rounded(PixelChromeRadius::Control.pixels())
+                            .rounded_sm()
                             .overflow_hidden()
                             .child(
                                 h_flex()
@@ -13091,7 +13014,7 @@ impl ThreadView {
             ThreadError::RateLimitExceeded { provider } => self.render_error_callout(
                 "Rate Limit Reached",
                 format!(
-                    "{provider}'s rate limit was reached. Orion Studio will retry automatically. \
+                    "{provider}'s rate limit was reached. Zed will retry automatically. \
                     You can also wait a moment and try again."
                 )
                 .into(),
@@ -13102,7 +13025,7 @@ impl ThreadView {
             ThreadError::ServerOverloaded { provider } => self.render_error_callout(
                 "Provider Unavailable",
                 format!(
-                    "{provider}'s servers are temporarily unavailable. Orion Studio will retry \
+                    "{provider}'s servers are temporarily unavailable. Zed will retry \
                     automatically. If the problem persists, check the provider's status page."
                 )
                 .into(),
@@ -13122,7 +13045,7 @@ impl ThreadView {
             ThreadError::StreamError { provider } => self.render_error_callout(
                 "Connection Interrupted",
                 format!(
-                    "The connection to {provider}'s API was interrupted. Orion Studio will retry \
+                    "The connection to {provider}'s API was interrupted. Zed will retry \
                     automatically. If the problem persists, check your network connection."
                 )
                 .into(),
@@ -13171,7 +13094,7 @@ impl ThreadView {
                 "API Error",
                 format!(
                     "{provider}'s API returned an unexpected error. \
-                    If the problem persists, try switching models or restarting Orion Studio."
+                    If the problem persists, try switching models or restarting Zed."
                 )
                 .into(),
                 true,
@@ -13222,9 +13145,6 @@ impl ThreadView {
 
     fn render_zed_payment_required_error(&self, cx: &mut Context<Self>) -> Callout {
         const ERROR_MESSAGE: &str =
-<<<<<<< HEAD
-            "You reached your free usage limit. Upgrade to Orion Pro for more prompts.";
-=======
             "You reached your free usage limit. Upgrade to Zed Pro for more prompts.";
         const DELTA_PLAN_ERROR_MESSAGE: &str =
             "Your organization is on a Delta plan. Create a new organization to subscribe to Zed.";
@@ -13254,7 +13174,6 @@ impl ThreadView {
         } else {
             (ERROR_MESSAGE, self.upgrade_button(cx).into_any_element())
         };
->>>>>>> upstream/main
 
         Callout::new()
             .severity(Severity::Error)
@@ -13438,7 +13357,7 @@ impl ThreadView {
             .on_click(cx.listener({
                 move |this, _, _, cx| {
                     this.clear_thread_error(cx);
-                    cx.open_url(&zed_urls::upgrade_to_orion_pro_url(cx));
+                    cx.open_url(&zed_urls::upgrade_to_zed_pro_url(cx));
                 }
             }))
     }
@@ -13508,7 +13427,7 @@ impl ThreadView {
     }
 
     fn current_model_name(&self, cx: &App) -> SharedString {
-        // For the native Orion Agent, use the specific model name (e.g., "Claude 3.5 Sonnet").
+        // For native agent (Zed Agent), use the specific model name (e.g., "Claude 3.5 Sonnet")
         // For ACP agents, use the agent name (e.g., "Claude Agent", "Gemini CLI")
         // This provides better clarity about what refused the request
         if self.as_native_connection(cx).is_some() {
@@ -14326,23 +14245,6 @@ impl ThreadView {
     }
 }
 
-impl ThreadView {
-    /// The rendering contract this thread is presented under, read from the
-    /// owning [`super::ConversationView`].
-    ///
-    /// Reading it from the owner rather than caching a copy means a thread can
-    /// never render under a stale contract, and no propagation bookkeeping is
-    /// needed when the active surface or thread changes. An unbound thread falls
-    /// back to [`super::ConversationSurface::Dock`], which is the presentation a
-    /// thread has whenever it is not the AI Native center surface.
-    pub(crate) fn surface(&self, cx: &App) -> super::ConversationSurface {
-        self.server_view
-            .upgrade()
-            .map(|server_view| server_view.read(cx).surface())
-            .unwrap_or_default()
-    }
-}
-
 impl Render for ThreadView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Keep the message editor's local slash commands in sync with the
@@ -14353,16 +14255,7 @@ impl Render for ThreadView {
         let has_messages = self.has_visible_conversation(cx);
         let list_state = self.list_state.clone();
 
-        // The center stage reads as a document rather than a sidebar, so the
-        // conversation record gets more room between lines than the dock gives
-        // it. Both values are relative, so they track the user's UI font size
-        // instead of hard-coding a size; the dock path is untouched.
-        let surface = self.surface(cx);
         let conversation = v_flex()
-            .when(surface.is_center(), |this| {
-                this.text_size(gpui::rems(1.0))
-                    .line_height(gpui::relative(1.6))
-            })
             .when(self.resumed_without_history, |this| {
                 this.child(Self::render_resume_notice(cx))
             })

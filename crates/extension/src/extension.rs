@@ -15,13 +15,8 @@ use async_trait::async_trait;
 use gpui::{App, EntityId, Task};
 use language::LanguageName;
 use semver::Version;
-<<<<<<< HEAD
-use task::{OrionDebugConfig, SpawnInTerminal};
-use util::rel_path::RelPath;
-=======
 use task::{SpawnInTerminal, ZedDebugConfig};
 use util::{paths::normalize_path, rel_path::RelPath};
->>>>>>> upstream/main
 
 pub use crate::capabilities::*;
 pub use crate::extension_events::*;
@@ -179,7 +174,7 @@ pub trait Extension: Send + Sync + 'static {
         config: serde_json::Value,
     ) -> Result<StartDebuggingRequestArgumentsRequest>;
 
-    async fn dap_config_to_scenario(&self, config: OrionDebugConfig) -> Result<DebugScenario>;
+    async fn dap_config_to_scenario(&self, config: ZedDebugConfig) -> Result<DebugScenario>;
 
     async fn dap_locator_create_scenario(
         &self,

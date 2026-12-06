@@ -81,7 +81,7 @@ pub enum SandboxNetworkAccess {
 pub enum SandboxCreationError {
     /// No usable `bwrap` binary was found on `PATH`.
     BwrapNotFound,
-    /// The only `bwrap` found is setuid-root, which Orion Studio refuses to run.
+    /// The only `bwrap` found is setuid-root, which Zed refuses to run.
     SetuidRejected,
     /// `bwrap` is present but couldn't set up the sandbox (typically because
     /// unprivileged user namespaces are disabled).
@@ -111,13 +111,8 @@ impl SandboxCreationError {
                  the agent sandbox terminal commands."
                     .to_string()
             }
-<<<<<<< HEAD
-            LinuxWslSandboxError::SetuidRejected => {
-                "The only `bwrap` available is setuid-root, which Orion Studio refuses to run. Install \
-=======
             SandboxCreationError::SetuidRejected => {
                 "The only `bwrap` available is setuid-root, which Zed refuses to run. Install \
->>>>>>> upstream/main
                  a non-setuid Bubblewrap to let the agent sandbox terminal commands."
                     .to_string()
             }

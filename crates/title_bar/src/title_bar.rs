@@ -30,29 +30,23 @@ use client::{Client, UserStore, zed_urls};
 use command_palette_hooks::CommandPaletteFilter;
 
 use gpui::{
-<<<<<<< HEAD
-    Action, Anchor, AnyElement, App, Context, Element, Entity, Focusable, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Render, StatefulInteractiveElement, Styled,
-    Subscription, TaskExt, WeakEntity, Window, actions, div,
-=======
     Action, Anchor, Animation, AnimationExt, AnyElement, AnyView, App, Context, Element, Entity,
     Focusable, InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
     StatefulInteractiveElement, Styled, Subscription, TaskExt, WeakEntity, Window, actions, div,
     pulsating_between,
->>>>>>> upstream/main
 };
 use onboarding_banner::OnboardingBanner;
 use project::{
     Project, git_store::GitStoreEvent, project_settings::ProjectSettings,
     trusted_worktrees::TrustedWorktrees,
 };
-use release_channel::ReleaseChannel;
 use remote::RemoteConnectionOptions;
 use settings::{Settings as _, SettingsStore};
 
 use std::any::TypeId;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 use theme::ActiveTheme;
 use ui::{
     Avatar, ButtonLike, ContextMenu, ContextMenuEntry, IconWithIndicator, Indicator, PopoverMenu,
@@ -61,8 +55,7 @@ use ui::{
 use update_version::UpdateVersion;
 use util::ResultExt;
 use workspace::{
-    AccessibleMode, FocusAiNativeConversation, MultiWorkspace, ReturnToAiNativeTask,
-    ToggleWorktreeSecurity, UseAgenticLayout, UseAiNativeLayout, UseClassicLayout, Workspace,
+    AccessibleMode, MultiWorkspace, ToggleWorktreeSecurity, Workspace,
     notifications::{NotifyResultExt, NotifyTaskExt as _},
 };
 
@@ -79,6 +72,16 @@ actions!(
     [
         /// A debug action to simulate an update being available to test the update banner UI.
         SimulateUpdateAvailable
+    ]
+);
+
+actions!(
+    workspace,
+    [
+        /// Switches to the classic, editor-focused panel layout.
+        UseClassicLayout,
+        /// Switches to the agentic panel layout.
+        UseAgenticLayout,
     ]
 );
 
@@ -110,11 +113,6 @@ pub fn init(cx: &mut App) {
         workspace.register_action(|_workspace, _: &UseAgenticLayout, _window, cx| {
             set_window_layout(WindowLayout::Agent(None), cx);
         });
-
-        // `UseAiNativeLayout` is deliberately not handled here. Its sequence is
-        // not a plain settings write — it also opens the Threads sidebar, binds
-        // the center conversation surface and stands down the dock-hosted Agent
-        // panel — so `agent_ui` registers the handler that owns those steps.
 
         workspace.register_action(|workspace, _: &SimulateUpdateAvailable, _window, cx| {
             if let Some(titlebar) = workspace
@@ -202,10 +200,6 @@ fn update_layout_action_filter(cx: &mut App) {
     let layout_actions = [
         TypeId::of::<UseClassicLayout>(),
         TypeId::of::<UseAgenticLayout>(),
-        TypeId::of::<UseAiNativeLayout>(),
-        // The way back to the task is as AI Native-only as the layout action
-        // itself: without AI there is no center conversation to focus.
-        TypeId::of::<FocusAiNativeConversation>(),
     ];
     CommandPaletteFilter::update_global(cx, |filter, _| {
         if disable_ai {
@@ -386,9 +380,19 @@ impl Render for TitleBar {
 
         let status = self.client.status();
         let status = &*status.borrow();
-        let hosted_services_available = ReleaseChannel::try_global(cx)
-            .unwrap_or_default()
-            .hosted_services_available();
+        let user = self.user_store.read(cx).current_user();
+        let is_signing_in = user.is_none()
+            && matches!(
+                status,
+                client::Status::Authenticating
+                    | client::Status::Authenticated
+                    | client::Status::Connecting
+            );
+        let is_signed_out_or_auth_error = user.is_none()
+            && matches!(
+                status,
+                client::Status::SignedOut | client::Status::AuthenticationError
+            );
 
         children.push(
             h_flex()
@@ -396,10 +400,28 @@ impl Render for TitleBar {
                 .gap_1()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(self.render_call_controls(window, cx))
-                .when(hosted_services_available, |this| {
-                    this.children(self.render_connection_status(status, cx))
-                })
+                .children(self.render_connection_status(status, cx))
                 .child(self.update_version.clone())
+                .when(
+                    user.is_none()
+                        && is_signed_out_or_auth_error
+                        && TitleBarSettings::get_global(cx).show_sign_in,
+                    |this| this.child(self.render_sign_in_button(cx)),
+                )
+                .when(is_signing_in, |this| {
+                    this.child(
+                        Label::new("Signing in…")
+                            .size(LabelSize::Small)
+                            .color(Color::Muted)
+                            .with_animation(
+                                "signing-in",
+                                Animation::new(Duration::from_secs(2))
+                                    .repeat()
+                                    .with_easing(pulsating_between(0.4, 0.8)),
+                                |label, delta| label.alpha(delta),
+                            ),
+                    )
+                })
                 .when(TitleBarSettings::get_global(cx).show_user_menu, |this| {
                     this.child(self.render_user_menu_button(cx))
                 })
@@ -461,10 +483,7 @@ impl TitleBar {
         let platform_style = PlatformStyle::platform();
         let application_menu = match platform_style {
             PlatformStyle::Mac => {
-                if option_env!("ORION_STUDIO_USE_CROSS_PLATFORM_MENU")
-                    .or(option_env!("ZED_USE_CROSS_PLATFORM_MENU"))
-                    .is_some()
-                {
+                if option_env!("ZED_USE_CROSS_PLATFORM_MENU").is_some() {
                     Some(cx.new(|cx| ApplicationMenu::new(window, cx)))
                 } else {
                     None
@@ -1165,15 +1184,13 @@ impl TitleBar {
             client::Status::UpgradeRequired => {
                 let auto_updater = auto_update::AutoUpdater::get(cx);
                 let label = match auto_updater.map(|auto_update| auto_update.read(cx).status()) {
-                    Some(AutoUpdateStatus::Updated { .. }) => {
-                        "Please restart Orion Studio to collaborate"
-                    }
+                    Some(AutoUpdateStatus::Updated { .. }) => "Please restart Zed to Collaborate",
                     Some(AutoUpdateStatus::Installing { .. })
                     | Some(AutoUpdateStatus::Downloading { .. })
                     | Some(AutoUpdateStatus::Checking) => "Updating...",
                     Some(AutoUpdateStatus::Idle)
                     | Some(AutoUpdateStatus::Errored { .. })
-                    | None => "Please update Orion Studio to collaborate",
+                    | None => "Please update Zed to Collaborate",
                 };
 
                 Some(
@@ -1217,12 +1234,6 @@ impl TitleBar {
 
     pub fn render_user_menu_button(&mut self, cx: &mut Context<Self>) -> impl Element {
         let show_update_button = self.update_version.read(cx).show_update_in_menu_bar();
-        let hosted_services_available = ReleaseChannel::try_global(cx)
-            .unwrap_or_default()
-            .hosted_services_available();
-        let extension_registry_available = ReleaseChannel::try_global(cx)
-            .unwrap_or_default()
-            .extension_registry_available();
 
         let user_store = self.user_store.clone();
         let workspace = self.workspace.clone();
@@ -1279,7 +1290,7 @@ impl TitleBar {
             ButtonLike::new("user-menu")
                 .aria_label("User menu")
                 .tab_index(0isize)
-                .child(Icon::new(IconName::Menu).size(IconSize::Small))
+                .child(Icon::new(IconName::ChevronDown).size(IconSize::Small))
         };
 
         PopoverMenu::new("user-menu")
@@ -1295,12 +1306,10 @@ impl TitleBar {
                 let current_layout = AgentSettings::get_layout(cx);
                 let is_editor = matches!(current_layout, WindowLayout::Editor(_));
                 let is_agent = matches!(current_layout, WindowLayout::Agent(_));
-                let is_ai_native = matches!(current_layout, WindowLayout::AiNative(_));
                 let is_custom = matches!(current_layout, WindowLayout::Custom(_));
-                let ai_native_trip = workspace::ai_native_trip_active(cx);
 
                 ContextMenu::build(window, cx, |menu, _, _cx| {
-                    menu.when(hosted_services_available && is_signed_in, |this| {
+                    menu.when(is_signed_in, |this| {
                         let username = username.clone();
                         this.custom_entry(
                             move |_window, _cx| {
@@ -1325,10 +1334,7 @@ impl TitleBar {
                                     .w_full()
                                     .gap_1()
                                     .justify_between()
-                                    .child(
-                                        Label::new("Restart to update Orion Studio")
-                                            .color(Color::Accent),
-                                    )
+                                    .child(Label::new("Restart to update Zed").color(Color::Accent))
                                     .child(
                                         Icon::new(IconName::Download)
                                             .size(IconSize::Small)
@@ -1342,66 +1348,20 @@ impl TitleBar {
                         )
                         .separator()
                     })
-                    .when(
-                        hosted_services_available && !organizations.is_empty(),
-                        |this| {
-                            let mut this = this.header("Organization");
+                    .when(is_signed_in, |this| {
+                        let mut this = this.header("Organization");
 
-                            for (organization, plan) in &organizations {
-                                let organization = organization.clone();
-                                let plan = *plan;
+                        for (organization, plan) in &organizations {
+                            let organization = organization.clone();
+                            let plan = *plan;
 
-                                let is_current = current_organization.as_ref().is_some_and(
-                                    |current_organization| {
+                            let is_current =
+                                current_organization
+                                    .as_ref()
+                                    .is_some_and(|current_organization| {
                                         current_organization.id == organization.id
-                                    },
-                                );
+                                    });
 
-<<<<<<< HEAD
-                                this = this.custom_entry(
-                                    {
-                                        let organization = organization.clone();
-                                        move |_window, _cx| {
-                                            h_flex()
-                                                .w_full()
-                                                .gap_4()
-                                                .justify_between()
-                                                .child(
-                                                    h_flex()
-                                                        .gap_1()
-                                                        .child(Label::new(&organization.name))
-                                                        .when(is_current, |this| {
-                                                            this.child(
-                                                                Icon::new(IconName::Check)
-                                                                    .color(Color::Accent),
-                                                            )
-                                                        }),
-                                                )
-                                                .children(plan.map(|plan| PlanChip::new(plan)))
-                                                .into_any_element()
-                                        }
-                                    },
-                                    {
-                                        let user_store = user_store.clone();
-                                        let organization = organization.clone();
-                                        let workspace = workspace.clone();
-                                        move |window, cx| {
-                                            let task = user_store.update(cx, |user_store, cx| {
-                                                user_store.set_current_organization(
-                                                    organization.clone(),
-                                                    cx,
-                                                )
-                                            });
-                                            task.detach_and_notify_err(
-                                                workspace.clone(),
-                                                window,
-                                                cx,
-                                            );
-                                        }
-                                    },
-                                );
-                            }
-=======
                             this = this.custom_entry(
                                 {
                                     let organization = organization.clone();
@@ -1438,11 +1398,9 @@ impl TitleBar {
                                 },
                             );
                         }
->>>>>>> upstream/main
 
-                            this.separator()
-                        },
-                    )
+                        this.separator()
+                    })
                     .action("Settings", zed_actions::OpenSettings.boxed_clone())
                     .action("Keymap", Box::new(zed_actions::OpenKeymap))
                     .action(
@@ -1454,11 +1412,7 @@ impl TitleBar {
                         zed_actions::icon_theme_selector::Toggle::default().boxed_clone(),
                     )
                     .action(
-                        if extension_registry_available {
-                            "Extensions"
-                        } else {
-                            "Local Extensions"
-                        },
+                        "Extensions",
                         zed_actions::Extensions::default().boxed_clone(),
                     )
                     .when(ai_enabled, |menu| {
@@ -1482,15 +1436,6 @@ impl TitleBar {
                                         window.dispatch_action(UseAgenticLayout.boxed_clone(), cx);
                                     },
                                 )
-                                .toggleable_entry(
-                                    "AI Native",
-                                    is_ai_native,
-                                    IconPosition::Start,
-                                    Some(UseAiNativeLayout.boxed_clone()),
-                                    move |window, cx| {
-                                        window.dispatch_action(UseAiNativeLayout.boxed_clone(), cx);
-                                    },
-                                )
                                 .when(is_custom, |menu| {
                                     menu.item(
                                         ContextMenuEntry::new("Custom")
@@ -1498,23 +1443,9 @@ impl TitleBar {
                                             .disabled(true),
                                     )
                                 })
-                                // The way back from a code-workspace trip. Only
-                                // meaningful once the user has left AI Native, so it
-                                // The way back from a code-workspace trip. Only shown
-                                // while a trip is actually in progress: a user who
-                                // switched layouts directly has no task to return to.
-                                .when(
-                                    ai_enabled && !is_ai_native && ai_native_trip,
-                                    |menu| {
-                                        menu.separator().action(
-                                            "Return to task",
-                                            ReturnToAiNativeTask.boxed_clone(),
-                                        )
-                                    },
-                                )
                             })
                     })
-                    .when(hosted_services_available && is_signed_in, |this| {
+                    .when(is_signed_in, |this| {
                         this.separator()
                             .action("Sign Out", client::SignOut.boxed_clone())
                     })

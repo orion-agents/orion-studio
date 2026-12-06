@@ -39,9 +39,7 @@ use language::DiskState;
 
 use async_channel::{self, Sender};
 use parking_lot::Mutex;
-use paths::{
-    local_settings_folder_name, local_settings_folder_name_legacy, local_vscode_folder_name,
-};
+use paths::{local_settings_folder_name, local_vscode_folder_name};
 use postage::{
     barrier,
     prelude::{Sink as _, Stream as _},
@@ -6530,7 +6528,8 @@ impl BackgroundScanner {
 
         scannable
             || entry.path.file_name() == Some(DOT_GIT)
-            || is_project_config_directory(&entry.path)
+            || entry.path.file_name() == Some(local_settings_folder_name())
+            || entry.path.file_name() == Some(local_vscode_folder_name())
             || state.scanned_dirs.contains(&entry.id) // If we've ever scanned it, keep scanning
             || state
                 .paths_to_scan
@@ -6550,14 +6549,6 @@ impl BackgroundScanner {
         }
         Ok(request)
     }
-}
-
-fn is_project_config_directory(path: &RelPath) -> bool {
-    path.file_name().is_some_and(|file_name| {
-        file_name == local_settings_folder_name()
-            || file_name == local_settings_folder_name_legacy()
-            || file_name == local_vscode_folder_name()
-    })
 }
 
 async fn discover_ancestor_git_repo(
@@ -7936,13 +7927,9 @@ mod tests {
     use super::{
         BackgroundScanner, BackgroundScannerPhase, BackgroundScannerState, IgnoreStack,
         NullWatcher, RemovedEntries, STREAM_BLOCK_BYTES, ScanRequest, UpdateIgnoreStatusJob,
-<<<<<<< HEAD
-        Worktree, is_project_config_directory, stream_utf8_into_rope,
-=======
         Worktree, alternate_source_common_dir, discover_delta_source_common_dir,
         discover_root_repo_common_dir, is_dot_git, source_common_dir_after_failed_discovery,
         stream_utf8_into_rope, watch_delta_source_inputs,
->>>>>>> upstream/main
     };
     use collections::{HashMap, HashSet};
     use fs::{FakeFs, Fs, RemoveOptions, RenameOptions};
@@ -8285,15 +8272,6 @@ mod tests {
         assert_eq!(stream(b"hello \xe2\x82").await, None, "truncated at eof");
         assert_eq!(stream(b"plain \x1b$B text").await, None, "iso-2022 escape");
     }
-<<<<<<< HEAD
-    #[test]
-    fn project_configuration_directories_are_always_scanned() {
-        assert!(is_project_config_directory(rel_path(".orion")));
-        assert!(is_project_config_directory(rel_path(".zed")));
-        assert!(is_project_config_directory(rel_path(".vscode")));
-        assert!(is_project_config_directory(rel_path("nested/.orion")));
-        assert!(!is_project_config_directory(rel_path(".git")));
-=======
 
     #[gpui::test]
     async fn test_watch_delta_source_inputs(cx: &mut TestAppContext) {
@@ -8509,6 +8487,5 @@ mod tests {
         fn remove(&self, _: &Path) -> anyhow::Result<()> {
             Ok(())
         }
->>>>>>> upstream/main
     }
 }

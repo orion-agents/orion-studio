@@ -1,13 +1,13 @@
 ---
-title: Building Orion Studio for macOS
-description: "Guide to building Orion Studio on macOS."
+title: Building Zed for macOS
+description: "Guide to building zed for macos for Zed development."
 ---
 
-# Building Orion Studio for macOS
+# Building Zed for macOS
 
 ## Repository
 
-Clone the [Orion Studio repository](https://github.com/orion-agents/orion-studio).
+Clone the [Zed repository](https://github.com/zed-industries/zed).
 
 ## Dependencies
 
@@ -36,16 +36,12 @@ Clone the [Orion Studio repository](https://github.com/orion-agents/orion-studio
   brew install cmake
   ```
 
-<<<<<<< HEAD
-## Building Orion Studio from Source
-=======
 Release bundling with `script/bundle-mac` requires the macOS 26 SDK or newer, provided by Xcode 26 or newer.
 The bundled app requires macOS 12.0 (Monterey) or later.
 
 ## Building Zed from Source
->>>>>>> upstream/main
 
-Once you have the dependencies installed, you can build Orion Studio using [Cargo](https://doc.rust-lang.org/cargo/).
+Once you have the dependencies installed, you can build Zed using [Cargo](https://doc.rust-lang.org/cargo/).
 
 For a debug build:
 
@@ -67,7 +63,7 @@ cargo test --workspace
 
 ## Visual Regression Tests
 
-Orion Studio includes visual regression tests that capture screenshots of real Orion Studio windows and compare them against baseline images. These tests require macOS with Screen Recording permission.
+Zed includes visual regression tests that capture screenshots of real Zed windows and compare them against baseline images. These tests require macOS with Screen Recording permission.
 
 ### Prerequisites
 
@@ -81,11 +77,7 @@ You must grant Screen Recording permission to your terminal:
 ### Running Visual Tests
 
 ```sh
-<<<<<<< HEAD
-cargo run -p orion-studio --bin orion_studio_visual_test_runner --features visual-tests
-=======
 cargo run -p zed --bin zed-visual-test-runner --features visual-tests
->>>>>>> upstream/main
 ```
 
 ### Baseline Images
@@ -100,11 +92,7 @@ Before making any UI changes, generate baseline images from a known-good state:
 
 ```sh
 git checkout origin/main
-<<<<<<< HEAD
-UPDATE_BASELINE=1 cargo run -p orion-studio --bin orion_studio_visual_test_runner --features visual-tests
-=======
 UPDATE_BASELINE=1 cargo run -p zed --bin zed-visual-test-runner --features visual-tests
->>>>>>> upstream/main
 git checkout -
 ```
 
@@ -115,11 +103,7 @@ This creates baselines that reflect the current expected UI.
 When UI changes are intentional, update the baseline images after your changes:
 
 ```sh
-<<<<<<< HEAD
-UPDATE_BASELINE=1 cargo run -p orion-studio --bin orion_studio_visual_test_runner --features visual-tests
-=======
 UPDATE_BASELINE=1 cargo run -p zed --bin zed-visual-test-runner --features visual-tests
->>>>>>> upstream/main
 ```
 
 > **Note:** In the future, baselines may be stored externally. For now, they
@@ -164,7 +148,7 @@ Frames then resolve automatically, including file and line information.
 ### Error compiling metal shaders
 
 ```sh
-error: failed to run custom build command for gpui v0.1.0 (/Users/path/to/orion-studio)`**
+error: failed to run custom build command for gpui v0.1.0 (/Users/path/to/zed)`**
 
 xcrun: error: unable to find utility "metal", not a developer tool or in PATH
 ```
@@ -228,18 +212,18 @@ This error seems to be caused by OS resource constraints. Installing and running
 
 ### Avoiding continual rebuilds
 
-If Orion Studio continually rebuilds root crates, you may be opening the Orion Studio codebase itself in your development build.
+If Zed continually rebuilds root crates, you may be opening the Zed codebase itself in your development build.
 
 This causes problems because `cargo run` exports a bunch of environment
 variables which are picked up by the `rust-analyzer` that runs in the development
-build of Orion Studio. These environment variables are in turn passed to `cargo check`, which
+build of Zed. These environment variables are in turn passed to `cargo check`, which
 invalidates the build cache of some of the crates we depend on.
 
 To avoid this, run the built binary against a different project, for example `cargo run ~/path/to/other/project`.
 
 ### Speeding up verification
 
-If you build Orion Studio frequently, macOS may keep verifying new builds, which can add a few seconds to each iteration.
+If you build Zed frequently, macOS may keep verifying new builds, which can add a few seconds to each iteration.
 
 To fix this, you can:
 

@@ -1,13 +1,13 @@
 ---
-title: Use a Gateway - Orion Studio
-description: Configure OpenRouter, Vercel AI Gateway, Amazon Bedrock, and other gateway or cloud model platforms in Orion Studio.
+title: Use a Gateway - Zed
+description: Configure OpenRouter, Vercel AI Gateway, Amazon Bedrock, and other gateway or cloud model platforms in Zed.
 ---
 
 # Use a Gateway
 
 Use a gateway when you route model requests through a platform such as OpenRouter, Vercel AI Gateway, Amazon Bedrock, or another OpenAI-compatible service.
 
-| Gateway                   | Orion Studio AI features | [External Agents](./external-agents.md) | Terminal Threads | Notes                                        |
+| Gateway                   | Zed AI features | [External Agents](./external-agents.md) | Terminal Threads | Notes                                        |
 | ------------------------- | --------------- | --------------------------------------- | ---------------- | -------------------------------------------- |
 | OpenRouter                | Yes             | Separate config                         | Separate config  | Uses OpenRouter API access                   |
 | Vercel AI Gateway         | Yes             | Separate config                         | Separate config  | Uses Vercel AI Gateway API access            |
@@ -16,14 +16,14 @@ Use a gateway when you route model requests through a platform such as OpenRoute
 
 ## OpenRouter {#openrouter}
 
-Use OpenRouter when you want to route Orion Studio AI features through OpenRouter.
+Use OpenRouter when you want to route Zed AI features through OpenRouter.
 
 1. Visit [OpenRouter](https://openrouter.ai) and create an account.
 2. Generate an API key from your [OpenRouter keys page](https://openrouter.ai/keys).
 3. Open **Settings → AI → LLM Providers** with {#action agent::OpenSettings} and find the OpenRouter row.
 4. Enter your OpenRouter API key.
 
-Orion Studio also reads `OPENROUTER_API_KEY` from the local Orion Studio process environment.
+Zed also reads `OPENROUTER_API_KEY` from the local Zed process environment.
 
 When using OpenRouter as your assistant provider, explicitly select a model in your settings:
 
@@ -103,13 +103,13 @@ Set `data_collection` to `"deny"` to exclude providers that collect user data, o
 
 ## Vercel AI Gateway {#vercel-ai-gateway}
 
-Use Vercel AI Gateway when you want to route Orion Studio AI features through Vercel.
+Use Vercel AI Gateway when you want to route Zed AI features through Vercel.
 
 1. Create an API key from your Vercel AI Gateway keys page.
 2. Open **Settings → AI → LLM Providers** with {#action agent::OpenSettings} and find the Vercel AI Gateway row.
 3. Enter your Vercel AI Gateway API key.
 
-Orion Studio also reads `VERCEL_AI_GATEWAY_API_KEY` from the local Orion Studio process environment.
+Zed also reads `VERCEL_AI_GATEWAY_API_KEY` from the local Zed process environment.
 
 You can set a custom endpoint for Vercel AI Gateway in settings:
 
@@ -138,27 +138,13 @@ Your AWS credentials need these permissions:
 
 Without the two `List` permissions, Zed offers the models that [models.dev](https://models.dev) lists for your Region.
 
-Bedrock supports the following isolated AWS environment variables so Orion
-Studio does not override or consume your normal AWS credentials:
+Bedrock supports Zed-prefixed AWS environment variables so Zed does not override or consume your normal AWS credentials:
 
-<<<<<<< HEAD
-- `ORION_STUDIO_ACCESS_KEY_ID`
-- `ORION_STUDIO_SECRET_ACCESS_KEY`
-- `ORION_STUDIO_SESSION_TOKEN`
-- `ORION_STUDIO_AWS_PROFILE`
-- `ORION_STUDIO_AWS_REGION`
-- `ORION_STUDIO_AWS_ENDPOINT`
-- `ORION_STUDIO_BEDROCK_BEARER_TOKEN`
-
-Legacy `ZED_*` names remain accepted only when the corresponding canonical
-variable is absent.
-=======
 - `ZED_ACCESS_KEY_ID`
 - `ZED_SECRET_ACCESS_KEY`
 - `ZED_SESSION_TOKEN`
 - `ZED_AWS_REGION`
 - `ZED_BEDROCK_BEARER_TOKEN`
->>>>>>> upstream/main
 
 ### Bedrock Authentication {#bedrock-authentication}
 
@@ -197,9 +183,9 @@ The API key itself is stored in the system keychain, not in `settings.json`.
 
 ### Bedrock Cross-Region Inference {#bedrock-cross-region-inference}
 
-Orion Studio uses [Cross-Region inference](https://docs.aws.amazon.com/bedrock/latest/userguide/cross-region-inference.html) for Bedrock on a best-effort basis.
+Zed uses [Cross-Region inference](https://docs.aws.amazon.com/bedrock/latest/userguide/cross-region-inference.html) for Bedrock on a best-effort basis.
 
-By default, Orion Studio uses regional inference profiles. To opt into global profiles, add `allow_global`:
+By default, Zed uses regional inference profiles. To opt into global profiles, add `allow_global`:
 
 ```json [settings]
 {
@@ -233,11 +219,7 @@ Some AWS environments require a guardrail on every Bedrock API call. Add `guardr
 
 ### Custom Bedrock Models {#bedrock-custom-models}
 
-<<<<<<< HEAD
-Add models that are not yet built into Orion Studio with `available_models`. Use the Bedrock model ID as `name`, including a region prefix when you want a specific inference profile:
-=======
 Add models that Zed does not list with `available_models`. Use the Bedrock model ID as `name`, including a region prefix when you want a specific inference profile:
->>>>>>> upstream/main
 
 ```json [settings]
 {
@@ -318,13 +300,9 @@ Don't use an ID that a model in `mantle_available_models` already uses as `name`
 
 ### Bedrock Mantle Models {#bedrock-mantle-models}
 
-<<<<<<< HEAD
-Some models, such as the GPT-5.6 family (Sol, Terra, and Luna), GPT-5.5, GPT-5.4, and Grok 4.3, aren't available through Bedrock's Converse API and are only reachable through `bedrock-mantle`, AWS's OpenAI-compatible inference endpoint. Orion Studio routes these models through `bedrock-mantle` automatically; they appear alongside the rest of the Bedrock models in the model picker once you're authenticated, with no extra configuration required.
-=======
 `bedrock-mantle` is AWS's OpenAI-compatible inference endpoint. Zed has no built-in Mantle models.
->>>>>>> upstream/main
 
-Mantle models require IAM permissions for the `bedrock-mantle` endpoint (for example via the `AmazonBedrockMantleInferenceAccess` managed policy) in addition to whatever permissions your existing Bedrock credentials already have, and `bedrock-mantle` is only available in [some AWS Regions](https://docs.aws.amazon.com/bedrock/latest/userguide/bedrock-mantle.html#regions). Orion Studio surfaces an error naming the current Region and the supported ones if you try to use a Mantle model outside of them.
+Mantle models require IAM permissions for the `bedrock-mantle` endpoint (for example via the `AmazonBedrockMantleInferenceAccess` managed policy) in addition to whatever permissions your existing Bedrock credentials already have, and `bedrock-mantle` is only available in [some AWS Regions](https://docs.aws.amazon.com/bedrock/latest/userguide/bedrock-mantle.html#regions). Zed surfaces an error naming the current Region and the supported ones if you try to use a Mantle model outside of them.
 
 #### Custom Bedrock Mantle Models {#bedrock-mantle-custom-models}
 
@@ -350,7 +328,7 @@ You can add custom models served through `bedrock-mantle` with `mantle_available
 }
 ```
 
-`protocol` selects which OpenAI-compatible API the model is called through, and must be either `chat_completions` or `responses`. Set `supports_thinking` to `true` for custom Mantle models that accept OpenAI reasoning effort parameters; Orion Studio will then expose `low`, `medium`, `high`, and `xhigh` in the thinking effort picker, while disabling thinking sends `none`.
+`protocol` selects which OpenAI-compatible API the model is called through, and must be either `chat_completions` or `responses`. Set `supports_thinking` to `true` for custom Mantle models that accept OpenAI reasoning effort parameters; Zed will then expose `low`, `medium`, `high`, and `xhigh` in the thinking effort picker, while disabling thinking sends `none`.
 
 ## OpenAI-Compatible Gateways {#openai-compatible}
 

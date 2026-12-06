@@ -834,17 +834,9 @@ fn handle_postprocessing() -> Result<()> {
             .with_context(|| format!("Failed to find title in {:?}", pretty_path))
             .expect("Page has <title> element")[1];
 
-<<<<<<< HEAD
-        let title = title_tag_contents.trim();
-        title
-            .strip_suffix("- Orion Studio")
-            .or_else(|| title.strip_suffix("- Zed"))
-            .unwrap_or(title)
-=======
         title_tag_contents
             .trim()
             .trim_suffix("- Zed")
->>>>>>> upstream/main
             .trim()
             .to_string()
     }

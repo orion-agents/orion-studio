@@ -1,11 +1,11 @@
 ---
 title: Sandboxing
-description: Orion Studio Agent tool calls can run in an OS-level sandbox to restrict certain operations.
+description: Zed Agent tool calls can run in an OS-level sandbox to restrict certain operations.
 ---
 
 # Sandboxing
 
-You can restrict what operations the [Orion Studio Agent](./zed-agent.md) can run in multiple ways. One way to restrict them is
+You can restrict what operations the [Zed Agent](./zed-agent.md) can run in multiple ways. One way to restrict them is
 [Tool Permissions](./tool-permissions.md), but these are of limited use when the agent wants to do things like run a
 complicated script in a terminal.
 
@@ -20,12 +20,12 @@ sandbox?](#trust) for more details.
 - Tool permissions restrict the agent's ability to run certain tool actions in the first place
 - Once a tool action is actually running, sandboxing restricts what it can do
 
-Sandboxing applies only to Orion Studio Agent. It does not sandbox Orion Studio itself, language servers, extensions, tasks, your normal
+Sandboxing applies only to Zed Agent. It does not sandbox Zed itself, language servers, extensions, tasks, your normal
 terminal tabs, [External Agents](./external-agents.md), or [Terminal Threads](./terminal-threads.md).
 
 ## Sandboxed Tools {#sandboxed-tools}
 
-Orion Studio Agent sandboxing currently applies to the `terminal` and `fetch` tools.
+Zed Agent sandboxing currently applies to the `terminal` and `fetch` tools.
 
 | Tool       | What sandboxing limits                                                                                |
 | ---------- | ----------------------------------------------------------------------------------------------------- |
@@ -50,7 +50,7 @@ The `fetch` tool has no extra requirements on any platform.
 
 ## Default Access {#default-access}
 
-By default, sandboxed Orion Studio Agent tool actions have these restrictions:
+By default, sandboxed Zed Agent tool actions have these restrictions:
 
 | Access type         | Default behavior                                                                                                                                                                       |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -69,7 +69,7 @@ However, it does not fully eliminate them.
 
 Firstly, sandboxing relies on OS-level features, which may contain bugs.
 Operating systems have historically had bugs in security features. And while we
-have tested thoroughly, there may also be bugs in Orion Studio's implementation. These
+have tested thoroughly, there may also be bugs in Zed's implementation. These
 could allow privilege escalation - for example, allow an agent to write to a
 file that it should only have read access to.
 
@@ -86,7 +86,7 @@ provide a `reason`, which is displayed in the prompt. Read it, and decide
 whether it makes sense before approving.
 
 Also, sandboxing restricts **only** what the `terminal` and `fetch` tools in the
-Orion Studio agent can do. It has **no effect** on other parts of Orion Studio, including:
+Zed agent can do. It has **no effect** on other parts of Zed, including:
 
 - Language servers
 - The built-in git client
@@ -120,14 +120,14 @@ But none of this changes the fundamental principle: **a sandbox is not a
 substitute for good security practices**. It is one layer in a defense-in-depth
 strategy.
 
-Orion Studio's default profile aims to strike a balance between security and convenience,
+Zed's default profile aims to strike a balance between security and convenience,
 but we encourage you to tune your settings based on your own security
 requirements and risk profile. A disabled sandbox is not a very effective
 sandbox.
 
 ## Approval Prompts {#approval-prompts}
 
-When the agent needs access outside the default sandbox, Orion Studio shows a sandbox approval prompt before the tool action runs.
+When the agent needs access outside the default sandbox, Zed shows a sandbox approval prompt before the tool action runs.
 Depending on what the tool requested, the prompt can ask you to allow:
 
 - network access to specific hosts, such as `github.com` or `*.npmjs.org`
@@ -168,7 +168,7 @@ The available options are:
 | `allow_all_hosts`    | Allow sandboxed tools to reach any host without prompting.                                                        |
 | `write_paths`        | Directory subtrees that sandboxed terminal commands may write to without prompting. Paths are absolute.           |
 | `allow_fs_write_all` | Allow sandboxed terminal commands to write anywhere except protected Git metadata without prompting.              |
-| `allow_unsandboxed`  | Turn sandboxing off entirely for Orion Studio Agent terminal commands. The fetch tool will have no restrictions.  |
+| `allow_unsandboxed`  | Turn sandboxing off entirely for Zed Agent terminal commands. The fetch tool will have no restrictions.           |
 
 Prefer narrow grants, such as a specific host or write path, over `allow_all_hosts`, `allow_fs_write_all`, or
 `allow_unsandboxed`.
@@ -186,7 +186,7 @@ enforcement details vary.
 
 ### macOS {#macos}
 
-On macOS, Orion Studio uses Apple's Seatbelt sandbox through `sandbox-exec`.
+On macOS, Zed uses Apple's Seatbelt sandbox through `sandbox-exec`.
 
 Sandboxed terminal commands:
 
@@ -199,17 +199,17 @@ Sandboxed terminal commands:
 - cannot reach the network unless you approve network access
 - can reach only an allowlist of macOS system (Mach) services that developer tooling needs; services that could be abused to escape the sandbox (LaunchServices and launchd, which can launch processes outside it), read the clipboard (the pasteboard), or capture audio are not reachable
 
-When network access is approved on macOS, Orion Studio uses an HTTP/HTTPS proxy so access can be limited to approved hosts.
+When network access is approved on macOS, Zed uses an HTTP/HTTPS proxy so access can be limited to approved hosts.
 Tools that do not honor proxy environment variables, such as SSH, FTP, and raw socket clients, may not work even after host-specific network access is approved.
 For networked terminal commands, prefer HTTPS URLs over SSH URLs when possible.
 
 ### Linux {#linux}
 
-On Linux, Orion Studio uses [Bubblewrap][bubblewrap] (`bwrap`) for sandboxing.
+On Linux, Zed uses [Bubblewrap][bubblewrap] (`bwrap`) for sandboxing.
 
-Orion Studio only uses a non-setuid `bwrap` binary. Its sandbox is built entirely on unprivileged user namespaces, so a setuid-root
+Zed only uses a non-setuid `bwrap` binary. Its sandbox is built entirely on unprivileged user namespaces, so a setuid-root
 `bwrap` provides no extra functionality, and running one would mean executing root-privileged setup with arguments partly
-derived from model-influenced input. If the only `bwrap` found on your `PATH` is setuid-root, Orion Studio refuses to run it;
+derived from model-influenced input. If the only `bwrap` found on your `PATH` is setuid-root, Zed refuses to run it;
 install a non-setuid Bubblewrap to enable sandboxing.
 
 Sandboxed terminal commands:
@@ -221,11 +221,11 @@ Sandboxed terminal commands:
 - cannot write elsewhere unless you approve additional paths or broader write access
 - cannot reach the network unless you approve network access
 
-When host-specific network access is approved on Linux, Orion Studio uses an HTTP/HTTPS proxy so access can be limited to approved
+When host-specific network access is approved on Linux, Zed uses an HTTP/HTTPS proxy so access can be limited to approved
 hosts. Tools that do not honor proxy environment variables, such as SSH, FTP, and raw socket clients, may not work even
 after host-specific network access is approved.
 
-If Bubblewrap is unavailable or cannot create a sandbox in the current environment, Orion Studio may run the command without the OS
+If Bubblewrap is unavailable or cannot create a sandbox in the current environment, Zed may run the command without the OS
 sandbox and show a warning in the tool output.
 
 > **Warning**: On Linux and Windows, restrictions on filesystem objects are
@@ -236,7 +236,7 @@ sandbox and show a warning in the tool output.
 
 #### Installing Bubblewrap {#installing-bubblewrap}
 
-Orion Studio needs a runnable, non-setuid `bwrap` binary on your `$PATH`. Installing
+Zed needs a runnable, non-setuid `bwrap` binary on your `$PATH`. Installing
 `bubblewrap` from your distribution's package manager is usually all you need.
 
 You can test whether it's working with:
@@ -247,7 +247,7 @@ bwrap --ro-bind / / -- echo "working"
 
 "Non-setuid" here refers to the [setuid bit][setuid bit]. Historically,
 bubblewrap has shipped both a setuid and non-setuid binary. The setuid binary is
-being phased out for security concerns, and so Orion Studio's sandbox _explicitly rejects
+being phased out for security concerns, and so Zed's sandbox _explicitly rejects
 setuid `bwrap` binaries_.
 
 ##### Ubuntu-specific requirements {#installing-bubblewrap-ubuntu}
@@ -282,21 +282,6 @@ sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
 
 ### Windows {#windows}
 
-<<<<<<< HEAD
-On Windows, Orion Studio Agent sandboxing is supported only when the agent action runs inside WSL.
-
-> **Warning**: Due to limitations in WSL's implementation, it is possible that a
-> terminal command may write outside sandbox grants when the user has given
-> write access to any path that resides on the NTFS drive. This includes the
-> current-project grant for projects stored on NTFS. Orion Studio will show a warning
-> when this happens. In practice, we believe this is difficult to exploit, but
-> security cannot be guaranteed. See [below](#why-ntfs-compromise) for a more
-> technical explanation.
-
-Orion Studio uses the Linux Bubblewrap sandbox inside WSL because WSL provides the Linux process and filesystem primitives that
-Bubblewrap needs. Native Windows processes do not currently have the same sandbox integration in Orion Studio, so a native Windows
-command cannot be confined by Orion Studio Agent's OS sandbox in the same way.
-=======
 On Windows, Zed runs sandboxed terminal commands in a Windows AppContainer.
 Windows 10 isn't supported; see [Requirements](#requirements). If the sandbox can't be created, Zed asks whether to run
 the command without it.
@@ -311,93 +296,12 @@ Sandboxed terminal commands:
 - cannot write protected Git metadata, even if you approve broader write access
 - cannot write elsewhere unless you approve additional paths or broader write access
 - cannot reach the network unless you approve network access
->>>>>>> upstream/main
 
 When host-specific network access is approved on Windows, Zed uses an HTTP/HTTPS proxy so access can be limited to
 approved hosts. The proxy is set through the proxy environment variables and as the command's WinHTTP proxy. Tools that
 honor neither may need the proxy configured explicitly.
 
-<<<<<<< HEAD
-- filesystem isolation is provided by Bubblewrap
-- protected Git metadata contents remain readable, but writes are blocked
-- `/tmp` is temporary for sandboxed terminal calls
-- network access is all-or-nothing rather than host-specific, so host-specific network requests are rejected and the agent must request unrestricted network access when network access is needed
-
-If WSL is not installed, or if you choose to run a command without the sandbox, Orion Studio falls back to the standard terminal
-behavior of running in your native shell. It selects the shell using the usual preference order: a bash (scoop's bash or
-Git Bash) when one is installed, otherwise PowerShell, and finally `cmd.exe`. Because the command then runs against native
-Windows paths instead of WSL's Linux filesystem, path conventions change accordingly (for example `C:\...` or `/c/...`
-rather than WSL's `/mnt/c/...`), so a command written for the sandboxed WSL shell may behave differently.
-
-#### Why do NTFS objects compromise the sandbox? {#why-ntfs-compromise}
-
-In general, the security of the filesystem sandbox relies on two things
-matching:
-
-- The path that the user was presented when they approved
-- The filesystem object to which access was granted
-
-If a user believes they granted access to `/foo/hello`, but they actually granted
-access to `/bar/world`, then the sandbox has failed.
-
-On Linux, this "filesystem object" is called an **inode**.
-
-But `/foo/hello` doesn't refer to an inode. Loosely, it refers to a location
-where an inode might exist. It may refer to one inode at one point in time,
-and another inode later.
-
-And because of symlinks, it's possible for an agent with write access to `/foo`
-to change `/foo/bar` to point to `/secret`, even if they have no write access to
-`/secret`. If this happens, even though the agent has access to `/foo`, we
-cannot also grant access to `/foo/bar`, since that would grant access to
-`/secret`.
-
-This means that we must only refer to paths which are:
-
-- canonical (i.e. contain no symlinks)
-- absolute
-- unchanged since we validated the above
-
-On non-WSL-Linux, we can do this by simply opening the path to get a "file
-descriptor", which identifies the **inode** directly, so holding the file
-descriptor allows us to "pin" the correct inode. This also works just fine on
-WSL when the path in question refers to an object in the Linux filesystem.
-
-However, WSL allows accessing files stored in the Windows drive. For example,
-the file `C:\foo\bar.txt` can be accessed from Linux at `/mnt/c/foo/bar.txt`,
-using a mechanism similar to a network drive. Unfortunately, inode pinning is
-not guaranteed to work for these. While we can still pin the inode for
-`/mnt/c/foo/bar.txt`, this doesn't pin the underlying Windows filesystem object,
-and so it's possible for this to change during the lifetime of a sandbox, which
-could potentially allow writes outside the confines of the sandbox.
-
-#### How big a risk is this in practice? {#how-big-a-risk}
-
-**In our testing, we have not been able to exploit this issue to escape the
-sandbox.**
-
-In practice, the mapping tends to be quite stable. This is because the inode
-that gets generated in the Linux filesystem is derived from the _file reference_
-(very loosely, a "Windows inode"), which has similar stability to a Linux inode.
-The standard "rename a subcomponent" attack seems to produce a different inode
-number, and so the in-sandbox check would fail-closed.
-
-But, crucially, _it is not guaranteed_. This is the behaviour we observed in
-testing, but could not find documentation guaranteeing this behaviour in all
-circumstances, for all Windows/WSL versions past and present, regardless of
-configuration options.
-
-Orion Studio's sandbox has been designed with the aim of being totally unbreakable, even
-in the presence of a motivated attacker with full control over the files in your
-project running as a standard user. It does _not_ assume a
-mostly-benevolent-but-sometimes-careless agent.
-
-Given this, we cannot give the same guarantees about sandbox security as we do
-for more standard cases. However, even with this weakened guarantee, the sandbox
-still helps keep you much safer than without it, so it's worth keeping enabled.
-=======
 Some programs aren't yet compatible with AppContainer and have to run without the sandbox.
->>>>>>> upstream/main
 
 ## Choosing What to Approve {#choosing-what-to-approve}
 

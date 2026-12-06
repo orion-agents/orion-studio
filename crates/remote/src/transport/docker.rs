@@ -238,7 +238,7 @@ impl DockerExecConnection {
             _ => version.to_string(),
         };
         let binary_name = format!(
-            "orion-studio-remote-server-{}-{}",
+            "zed-remote-server-{}-{}",
             release_channel.dev_name(),
             version_str
         );
@@ -527,15 +527,6 @@ impl DockerExecConnection {
         } else {
             command.stdin(Stdio::null());
         }
-<<<<<<< HEAD
-
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        log::debug!("failed to change ownership for via chown: {stderr}",);
-        anyhow::bail!(
-            "failed to change ownership for the Orion Studio remote server via chown: {}",
-            stderr,
-        );
-=======
         command.args([
             "-u",
             connection_options.remote_user.as_str(),
@@ -579,7 +570,6 @@ impl DockerExecConnection {
         }
         .await
         .with_context(|| format!("failed to upload {src_path:?} -> {dst_path}"))
->>>>>>> upstream/main
     }
 
     async fn upload_file(

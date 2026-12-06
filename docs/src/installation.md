@@ -1,69 +1,72 @@
 ---
-title: Install Orion Studio - macOS, Linux, Windows
-description: Build or install Orion Studio on macOS, Linux, Windows, and FreeBSD without relying on undeployed Orion services.
+title: Install Zed - macOS, Linux, Windows
+description: Download and install Zed on macOS, Linux, or Windows. Includes Homebrew, direct download, and package manager options.
 ---
 
-# Installing Orion Studio
+# Installing Zed
 
-## Release availability
+## Download Zed
 
-Orion Studio does not assume that a public download, update, Homebrew, Winget,
-Flatpak, or Snap service has been deployed. The repository is the source of
-truth. Build from source using the platform guides below.
+### macOS
 
-If maintainers publish signed artifacts, they will appear on the
-[GitHub Releases page](https://github.com/orion-agents/orion-studio/releases).
-Verify the release notes, checksums, signatures, architecture, and channel
-before installing. An empty release page means no public build is available.
+Get the latest stable builds via [the download page](https://zed.dev/download). If you want to download our preview build, you can find it on its [releases page](https://zed.dev/releases/preview). After the first manual installation, Zed will periodically check for install updates.
 
-Do not use Zed-branded package identifiers as a substitute: they install the
-upstream Zed product, not Orion Studio.
-
-## Build from source
-
-- [macOS](./development/macos.md)
-- [Linux](./development/linux.md)
-- [Windows](./development/windows.md)
-- [FreeBSD](./development/freebsd.md)
-
-The application package and main binary are named `orion-studio`. Release
-bundles use `orion` as the preferred CLI launcher and may expose
-`orion-studio` as an equivalent launcher. See the [CLI reference](./reference/cli.md).
-
-## Install a locally built Linux bundle
-
-After producing `orion-studio-linux-<arch>.tar.gz`, run the repository installer
-with an explicit local bundle path:
+You can also install Zed stable via Homebrew:
 
 ```sh
-ORION_STUDIO_BUNDLE_PATH=/absolute/path/to/orion-studio-linux-x86_64.tar.gz \
-  ./script/install.sh
+brew install --cask zed
 ```
 
-This avoids the script's network download path. A hosted installer URL may be
-documented only after the corresponding Orion release service is deployed and
-verified. To remove an installation created by the script, run
-`orion --uninstall`.
+As well as Zed preview:
+
+```sh
+brew install --cask zed@preview
+```
+
+### Windows
+
+Get the latest stable builds via [the download page](https://zed.dev/download). If you want to download our preview build, you can find it on its [releases page](https://zed.dev/releases/preview). After the first manual installation, Zed will periodically check for install updates.
+
+Additionally, you can install Zed using winget:
+
+```sh
+winget install -e --id ZedIndustries.Zed
+```
+
+### Linux
+
+For most Linux users, the easiest way to install Zed is through our installation script:
+
+```sh
+curl -f https://zed.dev/install.sh | sh
+```
+
+You can now optionally specify a **version** of Zed to install using the `ZED_VERSION` environment variable:
+
+```sh
+# Install the latest stable version (default)
+curl -f https://zed.dev/install.sh | sh
+
+# Install a specific version
+curl -f https://zed.dev/install.sh | ZED_VERSION=0.216.0 sh
+```
+
+To install the preview build, which receives updates about a week ahead of stable:
+
+```sh
+curl -f https://zed.dev/install.sh | ZED_CHANNEL=preview sh
+```
+
+This script supports `x86_64` and `AArch64`, as well as common Linux distributions: Ubuntu, Arch, Debian, RedHat, CentOS, Fedora, and more.
+
+If Zed is installed using this installation script, it can be uninstalled at any time by running the shell command `zed --uninstall`. The shell will then prompt you whether you'd like to keep your preferences or delete them. After making a choice, you should see a message that Zed was successfully uninstalled.
+
+If this script is insufficient for your use case, you run into problems running Zed, or there are errors in uninstalling Zed, please see our [Linux-specific documentation](./linux.md).
 
 ## System Requirements
 
 ### macOS
 
-<<<<<<< HEAD
-Orion Studio supports the following macOS releases:
-
-| Version       | Codename | Apple Status   | Orion Studio Status |
-| ------------- | -------- | -------------- | ------------------- |
-| macOS 26.x    | Tahoe    | Supported      | Supported           |
-| macOS 15.x    | Sequoia  | Supported      | Supported           |
-| macOS 14.x    | Sonoma   | Supported      | Supported           |
-| macOS 13.x    | Ventura  | Supported      | Supported           |
-| macOS 12.x    | Monterey | EOL 2024-09-16 | Supported           |
-| macOS 11.x    | Big Sur  | EOL 2023-09-26 | Partially Supported |
-| macOS 10.15.x | Catalina | EOL 2022-09-12 | Partially Supported |
-
-The macOS releases labelled "Partially Supported" (Big Sur and Catalina) do not support screen sharing when Orion Studio is connected to an operator-deployed collaboration service. This feature uses the [LiveKit SDK](https://livekit.io), which relies on [ScreenCaptureKit.framework](https://developer.apple.com/documentation/screencapturekit/) available only on macOS 12 (Monterey) and newer.
-=======
 Zed requires macOS 12.0 (Monterey) or later.
 
 | Version            | Codename    | Apple Status   | Zed Status          |
@@ -80,11 +83,10 @@ The macOS releases labelled "Partially Supported" (Monterey 12.0–12.2) do not 
 Screen sharing uses [ScreenCaptureKit.framework](https://developer.apple.com/documentation/screencapturekit/), which is available on macOS 12.3 and newer.
 
 Apple support status and EOL dates are from [endoflife.date](https://endoflife.date/macos).
->>>>>>> upstream/main
 
 #### Mac Hardware
 
-Orion Studio supports machines with Intel (x86_64) or Apple (aarch64) processors that meet the above macOS requirements:
+Zed supports machines with Intel (x86_64) or Apple (aarch64) processors that meet the above macOS requirements:
 
 - MacBook Pro (Early 2015 and newer)
 - MacBook Air (Early 2015 and newer)
@@ -97,9 +99,9 @@ Orion Studio supports machines with Intel (x86_64) or Apple (aarch64) processors
 
 ### Linux
 
-Orion Studio supports 64-bit Intel/AMD (x86_64) and 64-bit Arm (aarch64) processors.
+Zed supports 64-bit Intel/AMD (x86_64) and 64-bit Arm (aarch64) processors.
 
-Orion Studio requires a Vulkan 1.3 driver and the following desktop portals:
+Zed requires a Vulkan 1.3 driver and the following desktop portals:
 
 - `org.freedesktop.portal.FileChooser`
 - `org.freedesktop.portal.OpenURI`
@@ -107,18 +109,17 @@ Orion Studio requires a Vulkan 1.3 driver and the following desktop portals:
 
 ### Windows
 
-Orion Studio supports the following Windows releases:
+Zed supports the following Windows releases:
+| Version | Zed Status |
+| ------------------------- | ------------------- |
+| Windows 11, version 22H2 and later | Supported |
+| Windows 10, version 1903 and later | Supported |
 
-| Version                            | Orion Studio Status |
-| ---------------------------------- | ------------------- |
-| Windows 11, version 22H2 and later | Supported           |
-| Windows 10, version 1903 and later | Supported           |
-
-A 64-bit operating system is required to run Orion Studio.
+A 64-bit operating system is required to run Zed.
 
 #### Windows Hardware
 
-Orion Studio supports machines with x64 (Intel, AMD) or Arm64 (Qualcomm) processors that meet the following requirements:
+Zed supports machines with x64 (Intel, AMD) or Arm64 (Qualcomm) processors that meet the following requirements:
 
 - Graphics: A GPU that supports DirectX 11 (most PCs from 2012+).
 - Driver: Current NVIDIA/AMD/Intel/Qualcomm driver (not the Microsoft Basic Display Adapter).
@@ -129,4 +130,4 @@ Not yet available as an official download. Can be built [from source](./developm
 
 ### Web
 
-Not supported at this time. See our [Platform Support issue](https://github.com/orion-agents/orion-studio/issues/5391).
+Not supported at this time. See our [Platform Support issue](https://github.com/zed-industries/zed/issues/5391).

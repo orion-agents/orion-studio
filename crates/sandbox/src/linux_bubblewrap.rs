@@ -97,7 +97,7 @@ impl LauncherStatus {
         match self {
             LauncherStatus::BwrapNotFound => "no usable `bwrap` binary was found on PATH",
             LauncherStatus::SetuidRejected => {
-                "the only available `bwrap` is setuid-root, which Orion Studio refuses to run"
+                "the only available `bwrap` is setuid-root, which Zed refuses to run"
             }
             LauncherStatus::SandboxProbeFailed => {
                 "`bwrap` is present but failed to create a sandbox (unprivileged user \
@@ -700,7 +700,7 @@ pub fn run_launcher_if_invoked() {
     let invocation = match invocation {
         Ok(invocation) => invocation,
         Err(error) => {
-            eprintln!("orion-studio: malformed sandbox launcher invocation: {error:#}");
+            eprintln!("zed: malformed sandbox launcher invocation: {error:#}");
             std::process::exit(127);
         }
     };
@@ -803,7 +803,7 @@ fn run_launcher(invocation: LauncherInvocation) -> ! {
         if let Err(error) = validate_binds(socket, &invocation.validation_paths) {
             // Fail closed: a redirected (or unverifiable) writable bind means the
             // command must not run at all.
-            eprintln!("orion-studio: sandbox bind validation failed: {error:#}");
+            eprintln!("zed: sandbox bind validation failed: {error:#}");
             std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
         }
     }
@@ -970,11 +970,11 @@ fn exec_command(program: &OsStr, args: &[OsString]) -> ! {
     // Lock down socket/io_uring/ptrace syscalls right before handing control to
     // the untrusted command; the filter survives `exec`.
     if let Err(error) = install_command_seccomp_filter() {
-        eprintln!("orion-studio: failed to install sandbox seccomp filter: {error:#}");
+        eprintln!("zed: failed to install sandbox seccomp filter: {error:#}");
         std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
     }
     let error = Command::new(program).args(args).exec();
-    eprintln!("orion-studio: failed to exec sandboxed command: {error}");
+    eprintln!("zed: failed to exec sandboxed command: {error}");
     std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
 }
 
@@ -986,7 +986,7 @@ fn run_bridge(socket_path: PathBuf, port: u16, program: &OsStr, program_args: &[
     let listener = match TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
         Ok(listener) => listener,
         Err(error) => {
-            eprintln!("orion-studio: failed to bind sandbox proxy bridge: {error}");
+            eprintln!("zed: failed to bind sandbox proxy bridge: {error}");
             std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
         }
     };
@@ -996,7 +996,7 @@ fn run_bridge(socket_path: PathBuf, port: u16, program: &OsStr, program_args: &[
         .stack_size(128 * 1024)
         .spawn(move || run_bridge_listener(listener, socket_path))
     {
-        eprintln!("orion-studio: failed to spawn sandbox proxy bridge: {error}");
+        eprintln!("zed: failed to spawn sandbox proxy bridge: {error}");
         std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
     }
 
@@ -1007,7 +1007,7 @@ fn run_bridge(socket_path: PathBuf, port: u16, program: &OsStr, program_args: &[
     let seccomp_program = match build_command_seccomp_program() {
         Ok(program) => program,
         Err(error) => {
-            eprintln!("orion-studio: failed to build sandbox seccomp filter: {error:#}");
+            eprintln!("zed: failed to build sandbox seccomp filter: {error:#}");
             std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
         }
     };
@@ -1028,7 +1028,7 @@ fn run_bridge(socket_path: PathBuf, port: u16, program: &OsStr, program_args: &[
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(error) => {
-            eprintln!("orion-studio: failed to spawn sandboxed command: {error}");
+            eprintln!("zed: failed to spawn sandboxed command: {error}");
             std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
         }
     };
@@ -1042,7 +1042,7 @@ fn run_bridge(socket_path: PathBuf, port: u16, program: &OsStr, program_args: &[
             std::process::exit(128 + signal);
         }
         Err(error) => {
-            eprintln!("orion-studio: failed to wait for sandboxed command: {error}");
+            eprintln!("zed: failed to wait for sandboxed command: {error}");
             std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
         }
     }
@@ -1122,294 +1122,20 @@ fn lstat_dev_ino(path: &Path) -> std::io::Result<(u64, u64)> {
     Ok((metadata.dev(), metadata.ino()))
 }
 
-<<<<<<< HEAD
-/// A decoded WSL-helper invocation (`--wsl-sandbox-helper`). All fields are
-/// produced by the trusted Windows side and parsed before any untrusted command
-/// runs.
-struct WslHelperInvocation {
-    /// Absolute path of `bwrap` inside WSL (located by the Windows-side probe).
-    bwrap_path: PathBuf,
-    /// Pre-built bwrap *options* — everything before the trailing `-- cmd` —
-    /// assembled on the Windows side (`windows_wsl::build_bwrap_args`): root
-    /// bind, `/tmp` tmpfs, writable binds, Windows-interop blocking, `--setenv`s,
-    /// `--chdir`, namespace flags, etc.
-    base_args: Vec<OsString>,
-    /// The writable bind destinations to validate — exactly the ones `base_args`
-    /// binds read-write. Each is captured here (WSL-side) and checked in-sandbox.
-    writable_paths: Vec<PathBuf>,
-    program: OsString,
-    args: Vec<OsString>,
-}
-
-/// Handle a possible re-exec of this binary as the WSL-side sandbox helper. Does
-/// not return if it was invoked as one.
-pub fn run_wsl_helper_if_invoked() {
-    let args: Vec<OsString> = std::env::args_os().collect();
-    if args.get(1).and_then(|arg| arg.to_str()) == Some(WSL_RESOLVE_FLAG) {
-        let Some(path) = args.get(2) else {
-            eprintln!("orion-studio: malformed WSL canonical-path resolver invocation");
-            std::process::exit(127);
-        };
-        if args.len() != 3 {
-            eprintln!("orion-studio: malformed WSL canonical-path resolver invocation");
-            std::process::exit(127);
-        }
-        match crate::util::CanonicalPathBuf::resolve(PathBuf::from(path.as_os_str())) {
-            Ok(canonical) => {
-                let Some(canonical) = canonical.path().to_str() else {
-                    eprintln!("orion-studio: canonical WSL sandbox grant is not valid UTF-8");
-                    std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
-                };
-                let Ok(distro) = std::env::var("WSL_DISTRO_NAME") else {
-                    eprintln!(
-                        "orion-studio: WSL_DISTRO_NAME is unavailable while resolving sandbox grant"
-                    );
-                    std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
-                };
-                // Classify the backing filesystem of the *canonical* target (the
-                // path that will actually be bound), so the Windows side can
-                // persist whether this grant lives on a Windows-hosted (DrvFs)
-                // filesystem, whose sandbox-integrity guarantees are weaker.
-                let fs_class = if path_is_on_windows_fs(Path::new(canonical)) {
-                    "windows-fs"
-                } else {
-                    "native-fs"
-                };
-                println!("{distro}");
-                println!("{canonical}");
-                println!("{fs_class}");
-                std::process::exit(0);
-            }
-            Err(error) => {
-                eprintln!("orion-studio: could not resolve WSL sandbox grant: {error}");
-                std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
-            }
-        }
-    }
-
-    let Some(invocation) = parse_wsl_helper_args(args) else {
-        return;
-    };
-    let invocation = match invocation {
-        Ok(invocation) => invocation,
-        Err(error) => {
-            eprintln!("orion-studio: malformed WSL sandbox helper invocation: {error:#}");
-            std::process::exit(127);
-        }
-    };
-    run_wsl_helper(invocation);
-}
-
-/// Whether `path` resides on a Windows-hosted filesystem exposed to WSL via
-/// DrvFs. Inside WSL the Windows drives (`/mnt/<letter>`) are served by either
-/// 9p or virtiofs, whereas the distro's own filesystems are native (ext4/btrfs/
-/// overlay/tmpfs). We use the backing filesystem type rather than a `/mnt/`
-/// path prefix so a reconfigured automount root, or a symlink that lands on a
-/// Windows drive, is still classified correctly. Fails safe: if the type can't
-/// be determined we report `true` (weaker guarantees ⇒ warn) rather than
-/// silently treating it as native.
-fn path_is_on_windows_fs(path: &Path) -> bool {
-    // `statfs.f_type` magics for the DrvFs transports. virtiofs is FUSE-backed.
-    const V9FS_MAGIC: u64 = 0x0102_1997;
-    const FUSE_SUPER_MAGIC: u64 = 0x6573_5546;
-    match nix::sys::statfs::statfs(path) {
-        Ok(stat) => {
-            // `f_type` is `i64` on glibc but `u64` on musl, so widen it
-            // losslessly instead of comparing against a fixed-width constant.
-            u64::try_from(stat.filesystem_type().0)
-                .is_ok_and(|fs_type| fs_type == V9FS_MAGIC || fs_type == FUSE_SUPER_MAGIC)
-        }
-        Err(_) => true,
-    }
-}
-
-fn parse_wsl_helper_args(
-    args: impl IntoIterator<Item = OsString>,
-) -> Option<Result<WslHelperInvocation>> {
-    let mut args = args.into_iter();
-    args.next()?;
-    if args.next()?.to_str() != Some(WSL_HELPER_FLAG) {
-        return None;
-    }
-    Some(decode_wsl_helper_args(args))
-}
-
-fn decode_wsl_helper_args(mut args: impl Iterator<Item = OsString>) -> Result<WslHelperInvocation> {
-    let bwrap_path = PathBuf::from(args.next().context("missing bwrap path")?);
-    let base_count = parse_count(
-        args.next().context("missing base-arg count")?,
-        "base-arg count",
-    )?;
-    let mut base_args = Vec::with_capacity(base_count);
-    for _ in 0..base_count {
-        base_args.push(args.next().context("missing base arg")?);
-    }
-    let writable_count = parse_count(
-        args.next().context("missing writable count")?,
-        "writable count",
-    )?;
-    if writable_count > MAX_VALIDATED_BINDS {
-        bail!("writable count {writable_count} exceeds {MAX_VALIDATED_BINDS}");
-    }
-    let mut writable_paths = Vec::with_capacity(writable_count);
-    for _ in 0..writable_count {
-        writable_paths.push(PathBuf::from(args.next().context("missing writable path")?));
-    }
-    let separator = args.next().context("missing argument separator")?;
-    if separator != "--" {
-        bail!("missing argument separator");
-    }
-    let program = args.next().context("missing program to run")?;
-    let args = args.collect();
-    Ok(WslHelperInvocation {
-        bwrap_path,
-        base_args,
-        writable_paths,
-        program,
-        args,
-    })
-}
-
-fn parse_count(value: OsString, what: &str) -> Result<usize> {
-    value
-        .to_str()
-        .with_context(|| format!("{what} is not valid UTF-8"))?
-        .parse::<usize>()
-        .with_context(|| format!("invalid {what}"))
-}
-
-/// The WSL-side helper entry point. Mirrors the native-Linux host side: capture
-/// the writable binds' inodes (here, inside WSL), stand up the validation socket,
-/// finish assembling the bwrap invocation (validation socket bind + in-sandbox
-/// validator re-exec), spawn bwrap, and propagate its exit. Never returns.
-#[allow(
-    clippy::disallowed_methods,
-    reason = "the WSL helper is a dedicated per-command process that must spawn and wait for bwrap"
-)]
-fn run_wsl_helper(invocation: WslHelperInvocation) -> ! {
-    let mut fds = Vec::with_capacity(invocation.writable_paths.len());
-    for path in &invocation.writable_paths {
-        let fd = crate::util::CanonicalPathBuf::from_canonical(path.clone())
-            .and_then(|canonical| canonical.dup_fd());
-        match fd {
-            Ok(fd) => fds.push(fd),
-            Err(error) => {
-                eprintln!(
-                    "orion-studio: WSL sandbox helper could not verify canonical writable bind {}: {error}",
-                    path.display()
-                );
-                std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
-            }
-        }
-    }
-
-    let validation = if fds.is_empty() {
-        None
-    } else {
-        match ValidationFdSender::spawn(fds) {
-            Ok(sender) => Some(sender),
-            Err(error) => {
-                eprintln!(
-                    "orion-studio: WSL sandbox helper could not start the bind validator: {error}"
-                );
-                std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
-            }
-        }
-    };
-
-    let current_exe = match std::env::current_exe() {
-        Ok(path) => path,
-        Err(error) => {
-            eprintln!("orion-studio: WSL sandbox helper could not resolve its own path: {error}");
-            std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
-        }
-    };
-
-    let mut args = invocation.base_args.clone();
-    // Always re-exec ourselves as the in-sandbox launcher, even when there is
-    // nothing to validate: the launcher is where the seccomp filter is installed
-    // on the untrusted command (see `exec_command`). When there are writable
-    // binds, also bind the validation socket so the launcher can verify them.
-    // WSL has no restricted-network bridge, so both bridge fields are the absent
-    // sentinel.
-    if let Some(sender) = &validation {
-        // Bind the validation socket in, after the base args' tmpfs and writable
-        // binds so it isn't shadowed.
-        args.push(OsString::from("--bind"));
-        args.push(sender.host_socket_path().as_os_str().to_os_string());
-        args.push(sender.sandbox_socket_path().as_os_str().to_os_string());
-    }
-    args.push(OsString::from("--"));
-    args.push(current_exe.into_os_string());
-    args.push(OsString::from(LAUNCHER_FLAG));
-    // Field 1: validation socket (in-sandbox path) or sentinel.
-    match &validation {
-        Some(sender) => args.push(sender.sandbox_socket_path().as_os_str().to_os_string()),
-        None => args.push(OsString::from(LAUNCHER_NONE)),
-    }
-    // Fields 2-3: bridge socket + port (WSL has no bridge).
-    args.push(OsString::from(LAUNCHER_NONE));
-    args.push(OsString::from(LAUNCHER_NONE));
-    // Field 4: writable bind-destination paths to validate (count, then paths);
-    // empty when there is nothing to validate.
-    let validation_paths: &[PathBuf] = if validation.is_some() {
-        &invocation.writable_paths
-    } else {
-        &[]
-    };
-    args.push(OsString::from(validation_paths.len().to_string()));
-    for path in validation_paths {
-        args.push(path.clone().into_os_string());
-    }
-    args.push(OsString::from("--"));
-    args.push(invocation.program.clone());
-    args.extend(invocation.args.iter().cloned());
-
-    let mut child = match Command::new(&invocation.bwrap_path).args(&args).spawn() {
-        Ok(child) => child,
-        Err(error) => {
-            eprintln!("orion-studio: WSL sandbox helper could not spawn bwrap: {error}");
-            std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
-        }
-    };
-
-    let status = child.wait();
-    // Hold the validator open until bwrap (and thus the in-sandbox validator that
-    // connects to it during startup) has finished.
-    drop(validation);
-    match status {
-        Ok(status) => {
-            if let Some(code) = status.code() {
-                std::process::exit(code);
-            }
-            let signal = status.signal().unwrap_or(1);
-            std::process::exit(128 + signal);
-        }
-        Err(error) => {
-            eprintln!("orion-studio: WSL sandbox helper failed waiting for bwrap: {error}");
-            std::process::exit(SANDBOX_SETUP_FAILED_EXIT_CODE);
-        }
-    }
-}
-
-=======
->>>>>>> upstream/main
 fn run_bridge_listener(listener: TcpListener, socket_path: PathBuf) {
     for stream in listener.incoming() {
         match stream {
             Ok(stream) => {
                 let socket_path = socket_path.clone();
                 if let Err(error) = thread::Builder::new()
-                    .name("orion-sandbox-bridge-conn".to_string())
+                    .name("zed-sandbox-bridge-conn".to_string())
                     .stack_size(128 * 1024)
                     .spawn(move || forward_bridge_connection(stream, socket_path))
                 {
-                    eprintln!(
-                        "orion-studio: failed to spawn sandbox bridge connection thread: {error}"
-                    );
+                    eprintln!("zed: failed to spawn sandbox bridge connection thread: {error}");
                 }
             }
-            Err(error) => eprintln!("orion-studio: sandbox bridge accept failed: {error}"),
+            Err(error) => eprintln!("zed: sandbox bridge accept failed: {error}"),
         }
     }
 }
@@ -1419,7 +1145,7 @@ fn forward_bridge_connection(tcp_stream: TcpStream, socket_path: PathBuf) {
         Ok(stream) => stream,
         Err(error) => {
             eprintln!(
-                "orion-studio: sandbox bridge failed to connect to proxy socket {}: {error}",
+                "zed: sandbox bridge failed to connect to proxy socket {}: {error}",
                 socket_path.display()
             );
             return;
@@ -1432,14 +1158,14 @@ fn copy_bidirectional(tcp_stream: TcpStream, unix_stream: UnixStream) {
     let tcp_read = match tcp_stream.try_clone() {
         Ok(stream) => stream,
         Err(error) => {
-            eprintln!("orion-studio: sandbox bridge failed to clone TCP stream: {error}");
+            eprintln!("zed: sandbox bridge failed to clone TCP stream: {error}");
             return;
         }
     };
     let unix_read = match unix_stream.try_clone() {
         Ok(stream) => stream,
         Err(error) => {
-            eprintln!("orion-studio: sandbox bridge failed to clone Unix stream: {error}");
+            eprintln!("zed: sandbox bridge failed to clone Unix stream: {error}");
             return;
         }
     };
@@ -1453,13 +1179,13 @@ fn copy_bidirectional(tcp_stream: TcpStream, unix_stream: UnixStream) {
     {
         Ok(handle) => handle,
         Err(error) => {
-            eprintln!("orion-studio: failed to spawn sandbox bridge pump thread: {error}");
+            eprintln!("zed: failed to spawn sandbox bridge pump thread: {error}");
             return;
         }
     };
     copy_one_way(unix_read, tcp_write);
     if to_proxy.join().is_err() {
-        eprintln!("orion-studio: sandbox bridge pump thread panicked");
+        eprintln!("zed: sandbox bridge pump thread panicked");
     }
 }
 

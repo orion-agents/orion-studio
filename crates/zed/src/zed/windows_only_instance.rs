@@ -28,8 +28,6 @@ use windows::{
 
 use crate::{Args, OpenListener, RawOpenRequest};
 
-use super::open_listener::{canonical_cli_url, canonical_dock_action_url};
-
 #[inline]
 fn is_first_instance() -> bool {
     unsafe {
@@ -136,39 +134,17 @@ fn split_paths_and_urls(paths_or_urls: &[String]) -> (Vec<String>, Vec<String>) 
 // This part of code is mostly from crates/cli/src/main.rs
 fn send_args_to_instance(args: &Args) -> anyhow::Result<()> {
     if let Some(dock_menu_action_idx) = args.dock_action {
-        let url = canonical_dock_action_url(dock_menu_action_idx);
+        let url = format!("zed-dock-action://{}", dock_menu_action_idx);
         return write_message_to_instance_pipe(url.as_bytes());
     }
 
     let (server, server_name) =
-        IpcOneShotServer::<IpcHandshake>::new().context("handshake before Orion Studio spawn")?;
-    let url = canonical_cli_url(&server_name);
+        IpcOneShotServer::<IpcHandshake>::new().context("Handshake before Zed spawn")?;
+    let url = format!("zed-cli://{server_name}");
 
     let request = {
         let (paths, urls) = split_paths_and_urls(&args.paths_or_urls);
         let mut diff_paths = vec![];
-<<<<<<< HEAD
-        for path in args.paths_or_urls.iter() {
-            match std::fs::canonicalize(&path) {
-                Ok(path) => paths.push(path.to_string_lossy().into_owned()),
-                Err(error) => {
-                    if path.starts_with("orion://")
-                        || path.starts_with("zed://")
-                        || path.starts_with("http://")
-                        || path.starts_with("https://")
-                        || path.starts_with("file://")
-                        || path.starts_with("ssh://")
-                    {
-                        urls.push(path.clone());
-                    } else {
-                        log::error!("error parsing path argument: {}", error);
-                    }
-                }
-            }
-        }
-
-=======
->>>>>>> upstream/main
         for path in args.diff.chunks(2) {
             let old = std::fs::canonicalize(&path[0]).log_err();
             let new = std::fs::canonicalize(&path[1]).log_err();
@@ -201,36 +177,11 @@ fn send_args_to_instance(args: &Args) -> anyhow::Result<()> {
         .spawn({
             let exit_status = exit_status.clone();
             move || {
-<<<<<<< HEAD
-                let (_, handshake) = server
-                    .accept()
-                    .context("handshake after Orion Studio spawn")?;
-                let (tx, rx) = (handshake.requests, handshake.responses);
-
-                tx.send(request)?;
-
-                while let Ok(response) = rx.recv() {
-                    match response {
-                        CliResponse::Ping => {}
-                        CliResponse::Stdout { message } => log::info!("{message}"),
-                        CliResponse::Stderr { message } => log::error!("{message}"),
-                        CliResponse::Exit { status } => {
-                            exit_status.lock().replace(status);
-                            return Ok(());
-                        }
-                        CliResponse::PromptOpenBehavior => {
-                            tx.send(CliRequest::SetOpenBehavior {
-                                behavior: cli::CliBehaviorSetting::ExistingWindow,
-                            })?;
-                        }
-                    }
-=======
                 let (_, handshake) = server.accept().context("Handshake after Zed spawn")?;
                 if let Some(status) =
                     forward_cli_request(request, handshake.requests, handshake.responses)?
                 {
                     exit_status.lock().replace(status);
->>>>>>> upstream/main
                 }
                 Ok(())
             }

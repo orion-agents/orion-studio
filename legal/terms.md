@@ -1,42 +1,4 @@
 ---
-<<<<<<< HEAD
-title: Terms and Upstream Applicability Notice
-slug: terms
----
-
-# Orion Studio Preview Terms Notice
-
-## No Orion Hosted-Service Terms
-
-This page is **not** a Terms of Service agreement issued by a declared Orion
-legal entity. The macOS Apple Silicon Preview does not offer an Orion-operated
-account, subscription, payment product, extension marketplace, automatic update
-service, or other hosted online service. No Orion company name, address, or
-service contract is asserted here.
-
-The source code and redistribution of covered components are governed by the
-licenses included in this repository, principally
-[GPL-3.0-or-later](../LICENSE-GPL) with
-[Apache-2.0](../LICENSE-APACHE) components where marked. Those license texts,
-along with applicable third-party notices, are authoritative for their covered
-materials. GitHub, Apple, and any independently configured third-party
-integration have their own terms.
-
-## Upstream Zed Terms Do Not Apply to This Preview
-
-Orion Studio is derived from Zed and retains necessary attribution to Zed
-Industries, Inc. The Zed Terms of Service previously reproduced in this file
-governed Zed's own software and hosted services. They are not Orion Studio
-terms, do not establish a relationship with an Orion entity, and do not apply
-merely because this repository includes Zed-derived code.
-
-Users who separately use a Zed product or service should consult the official
-[Zed Terms of Service](https://zed.dev/terms).
-
-For Preview installation and support boundaries, see
-[docs/installation.md](../docs/installation.md) and
-[SUPPORT.md](../SUPPORT.md).
-=======
 title: General Terms of Service
 slug: terms
 ---
@@ -312,4 +274,3 @@ The Products are offered by Zed Industries, Inc. Customer may contact Zed Indust
 ### 16.13. Notice to California Residents
 
 If Customer is a California resident, then under California Civil Code Section 1789.3, Customer may contact the Complaint Assistance Unit of the Division of Consumer Services of the California Department of Consumer Affairs in writing at 1625 N. Market Blvd., Suite N 112, Sacramento, California 95834, or by telephone at +1-800-952-5210 in order to resolve a complaint regarding a Product or to receive further information regarding use of a Product.
->>>>>>> upstream/main

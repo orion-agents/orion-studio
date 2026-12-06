@@ -1,8 +1,4 @@
-<<<<<<< HEAD
-use crate::{IconButtonShape, PixelChromeRadius, PixelChromeStroke, prelude::*};
-=======
 use crate::prelude::*;
->>>>>>> upstream/main
 
 use gpui::{prelude::FluentBuilder, *};
 use smallvec::SmallVec;
@@ -66,12 +62,6 @@ impl RenderOnce for Modal {
             .id(self.id.clone())
             .size_full()
             .flex_1()
-            .rounded(PixelChromeRadius::Modal.pixels())
-            .shadow(vec![
-                BoxShadow::new(px(0.), px(0.), cx.theme().colors().border_variant)
-                    .spread_radius(PixelChromeStroke::Border.width())
-                    .inset(),
-            ])
             .overflow_hidden()
             .child(self.header)
             .child(
@@ -232,11 +222,7 @@ impl ParentElement for ModalRow {
 
 impl RenderOnce for ModalRow {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        h_flex()
-            .w_full()
-            .py_1()
-            .rounded(PixelChromeRadius::Control.pixels())
-            .children(self.children)
+        h_flex().w_full().py_1().children(self.children)
     }
 }
 
@@ -279,7 +265,7 @@ impl RenderOnce for ModalFooter {
             .flex_none()
             .justify_between()
             .gap_1()
-            .border_t(PixelChromeStroke::Border.width())
+            .border_t_1()
             .border_color(cx.theme().colors().border_variant)
             .child(div().when_some(self.start_slot, |this, start_slot| this.child(start_slot)))
             .child(div().when_some(self.end_slot, |this, end_slot| this.child(end_slot)))
@@ -333,42 +319,6 @@ impl ParentElement for Section {
 
 impl RenderOnce for Section {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-<<<<<<< HEAD
-        let mut section_bg = cx.theme().colors().text;
-        section_bg.fade_out(0.96);
-
-        let children = if self.contained {
-            v_flex()
-                .flex_1()
-                .when(self.padded, |this| this.px(DynamicSpacing::Base12.rems(cx)))
-                .child(
-                    v_flex()
-                        .w_full()
-                        .rounded(PixelChromeRadius::Surface.pixels())
-                        .border(PixelChromeStroke::Border.width())
-                        .border_color(cx.theme().colors().border)
-                        .bg(section_bg)
-                        .child(
-                            div()
-                                .flex()
-                                .flex_1()
-                                .pb_2()
-                                .size_full()
-                                .children(self.children),
-                        ),
-                )
-        } else {
-            v_flex()
-                .w_full()
-                .flex_1()
-                .gap_y(DynamicSpacing::Base04.rems(cx))
-                .pb_2()
-                .when(self.padded, |this| {
-                    this.px(DynamicSpacing::Base06.rems(cx) + DynamicSpacing::Base06.rems(cx))
-                })
-                .children(self.children)
-        };
-=======
         let children = v_flex()
             .w_full()
             .flex_1()
@@ -378,7 +328,6 @@ impl RenderOnce for Section {
                 this.px(DynamicSpacing::Base06.rems(cx) + DynamicSpacing::Base06.rems(cx))
             })
             .children(self.children);
->>>>>>> upstream/main
 
         v_flex()
             .size_full()

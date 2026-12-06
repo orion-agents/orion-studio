@@ -33,40 +33,6 @@ use workspace::PathList;
 use workspace::item::ItemHandle;
 use workspace::{AppState, MultiWorkspace, OpenOptions, OpenResult, SerializedWorkspaceLocation};
 
-const ORION_CLI_URL_PREFIX: &str = "orion-cli://";
-const LEGACY_ZED_CLI_URL_PREFIX: &str = "zed-cli://";
-const ORION_DOCK_ACTION_URL_PREFIX: &str = "orion-dock-action://";
-const LEGACY_ZED_DOCK_ACTION_URL_PREFIX: &str = "zed-dock-action://";
-
-#[cfg(any(test, target_os = "windows"))]
-pub(super) fn canonical_cli_url(server_name: &str) -> String {
-    format!("{ORION_CLI_URL_PREFIX}{server_name}")
-}
-
-#[cfg(any(test, target_os = "windows"))]
-pub(super) fn canonical_dock_action_url(action_index: usize) -> String {
-    format!("{ORION_DOCK_ACTION_URL_PREFIX}{action_index}")
-}
-
-fn cli_server_name_from_url(url: &str) -> Option<&str> {
-    url.strip_prefix(ORION_CLI_URL_PREFIX)
-        .or_else(|| url.strip_prefix(LEGACY_ZED_CLI_URL_PREFIX))
-}
-
-fn dock_action_index_from_url(url: &str) -> Option<&str> {
-    url.strip_prefix(ORION_DOCK_ACTION_URL_PREFIX)
-        .or_else(|| url.strip_prefix(LEGACY_ZED_DOCK_ACTION_URL_PREFIX))
-}
-
-pub(super) fn is_internal_app_url(url: &str) -> bool {
-    app_url_path(url).is_some() || cli_server_name_from_url(url).is_some()
-}
-
-#[cfg(any(test, target_os = "linux", target_os = "freebsd"))]
-fn canonical_cli_socket_path(data_dir: &Path, release_channel: &str) -> PathBuf {
-    data_dir.join(format!("orion-studio-{release_channel}.sock"))
-}
-
 #[derive(Default, Debug)]
 pub struct OpenRequest {
     pub kind: Option<OpenRequestKind>,
@@ -95,7 +61,7 @@ pub enum OpenRequestKind {
         external_source_prompt: Option<ExternalSourcePrompt>,
     },
     InstallSkill {
-        /// Full `SKILL.md` contents embedded in an application skill share link.
+        /// Full `SKILL.md` contents embedded in a `zed://skill` share link.
         content: String,
     },
     DockMenuAction {
@@ -189,63 +155,42 @@ impl OpenRequest {
         }
 
         for url in request.urls {
-            let app_url_path = app_url_path(&url);
-            if let Some(server_name) = cli_server_name_from_url(&url) {
+            if let Some(server_name) = url.strip_prefix("zed-cli://") {
                 this.kind = Some(OpenRequestKind::CliConnection(connect_to_cli(server_name)?));
-            } else if let Some(action_index) = dock_action_index_from_url(&url) {
+            } else if let Some(action_index) = url.strip_prefix("zed-dock-action://") {
                 this.kind = Some(OpenRequestKind::DockMenuAction {
                     index: action_index.parse()?,
                 });
             } else if let Some(file) = url.strip_prefix("file://") {
-<<<<<<< HEAD
-                this.parse_file_path(file)
-            } else if let Some(file) = app_url_path.and_then(|path| path.strip_prefix("file")) {
-                this.parse_file_path(file)
-            } else if let Some(file) = app_url_path.and_then(|path| path.strip_prefix("ssh")) {
-=======
                 this.parse_local_file_path(file)
             } else if let Some(file) = url.strip_prefix("zed://file") {
                 this.parse_local_file_path(file)
             } else if let Some(file) = url.strip_prefix("zed://ssh") {
->>>>>>> upstream/main
                 let ssh_url = "ssh:/".to_string() + file;
                 this.parse_ssh_file_path(&ssh_url, cx)?
-            } else if let Some(extension_id) =
-                app_url_path.and_then(|path| path.strip_prefix("extension/"))
-            {
+            } else if let Some(extension_id) = url.strip_prefix("zed://extension/") {
                 this.kind = Some(OpenRequestKind::Extension {
                     extension_id: extension_id.to_string(),
                 });
-            } else if app_url_path.is_some_and(|path| path == "skill" || path.starts_with("skill?"))
-            {
+            } else if url.starts_with(agent_skills::SKILL_SHARE_LINK_PREFIX) {
                 this.parse_skill_install_url(&url)?
-            } else if let Some(agent_path) =
-                app_url_path.and_then(|path| path.strip_prefix("agent"))
-            {
+            } else if let Some(agent_path) = url.strip_prefix("zed://agent") {
                 this.parse_agent_url(agent_path)
-            } else if matches!(app_url_path, Some("") | Some("open") | Some("open/")) {
+            } else if url == "zed://" || url == "zed://open" || url == "zed://open/" {
                 this.kind = Some(OpenRequestKind::FocusApp);
-            } else if let Some(schema_path) =
-                app_url_path.and_then(|path| path.strip_prefix("schemas/"))
-            {
+            } else if let Some(schema_path) = url.strip_prefix("zed://schemas/") {
                 this.kind = Some(OpenRequestKind::BuiltinJsonSchema {
                     schema_path: schema_path.to_string(),
                 });
-            } else if matches!(app_url_path, Some("settings") | Some("settings/")) {
+            } else if url == "zed://settings" || url == "zed://settings/" {
                 this.kind = Some(OpenRequestKind::Setting { setting_path: None });
-            } else if let Some(setting_path) =
-                app_url_path.and_then(|path| path.strip_prefix("settings/"))
-            {
+            } else if let Some(setting_path) = url.strip_prefix("zed://settings/") {
                 this.kind = Some(OpenRequestKind::Setting {
                     setting_path: Some(setting_path.to_string()),
                 });
-            } else if let Some(clone_path) =
-                app_url_path.and_then(|path| path.strip_prefix("git/clone"))
-            {
+            } else if let Some(clone_path) = url.strip_prefix("zed://git/clone") {
                 this.parse_git_clone_url(clone_path)?
-            } else if let Some(commit_path) =
-                app_url_path.and_then(|path| path.strip_prefix("git/commit/"))
-            {
+            } else if let Some(commit_path) = url.strip_prefix("zed://git/commit/") {
                 this.parse_git_commit_url(commit_path)?
             } else if url.starts_with("ssh://") {
                 this.parse_ssh_file_path(&url, cx)?
@@ -296,7 +241,7 @@ impl OpenRequest {
     }
 
     fn parse_skill_install_url(&mut self, url: &str) -> Result<()> {
-        // Format: orion://skill?data=<base64url of SKILL.md contents>
+        // Format: zed://skill?data=<base64url of SKILL.md contents>
         let content = agent_skills::decode_skill_share_link(url)?;
         self.kind = Some(OpenRequestKind::InstallSkill { content });
         Ok(())
@@ -382,11 +327,6 @@ impl OpenRequest {
         self.parse_file_path(url.path());
         Ok(())
     }
-}
-
-fn app_url_path(url: &str) -> Option<&str> {
-    url.strip_prefix("orion://")
-        .or_else(|| url.strip_prefix("zed://"))
 }
 
 fn parse_ssh_url(url: &str) -> Result<url::Url> {
@@ -478,8 +418,8 @@ pub fn listen_for_cli_connections(opener: OpenListener) -> Result<()> {
     use release_channel::RELEASE_CHANNEL_NAME;
     use std::os::unix::net::UnixDatagram;
 
-    let sock_path = canonical_cli_socket_path(paths::data_dir(), RELEASE_CHANNEL_NAME.as_str());
-    // Remove the canonical socket if the process listening on it has died.
+    let sock_path = paths::data_dir().join(format!("zed-{}.sock", *RELEASE_CHANNEL_NAME));
+    // remove the socket if the process listening on it has died
     if let Err(e) = UnixDatagram::unbound()?.connect(&sock_path)
         && e.kind() == std::io::ErrorKind::ConnectionRefused
     {
@@ -505,7 +445,7 @@ fn connect_to_cli(
     Box<dyn CliResponseSink>,
 )> {
     let handshake_tx = ipc::IpcSender::<IpcHandshake>::connect(server_name.to_string())
-        .context("error connecting to the Orion Studio CLI")?;
+        .context("error connecting to cli")?;
     let (request_tx, request_rx) = ipc::channel::<CliRequest>()?;
     let (response_tx, response_rx) = ipc::channel::<CliResponse>()?;
 
@@ -514,7 +454,7 @@ fn connect_to_cli(
             requests: request_tx,
             responses: response_rx,
         })
-        .context("error sending the Orion Studio CLI IPC handshake")?;
+        .context("error sending ipc handshake")?;
 
     let (async_request_tx, async_request_rx) = futures::channel::mpsc::unbounded::<CliRequest>();
     thread::spawn(move || {
@@ -1256,54 +1196,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn cli_url_contract_emits_orion_and_accepts_legacy() {
-        let canonical_url = canonical_cli_url("server-name");
-        assert_eq!(canonical_url, "orion-cli://server-name");
-        assert!(!canonical_url.contains("zed-cli"));
-
-        assert_eq!(
-            cli_server_name_from_url("orion-cli://server-name"),
-            Some("server-name")
-        );
-        assert_eq!(
-            cli_server_name_from_url("zed-cli://legacy-server"),
-            Some("legacy-server")
-        );
-        assert_eq!(cli_server_name_from_url("https://example.com"), None);
-    }
-
-    #[test]
-    fn dock_action_url_contract_emits_orion_and_accepts_legacy() {
-        let canonical_url = canonical_dock_action_url(7);
-        assert_eq!(canonical_url, "orion-dock-action://7");
-        assert!(!canonical_url.contains("zed-dock-action"));
-
-        assert_eq!(dock_action_index_from_url(&canonical_url), Some("7"));
-        assert_eq!(dock_action_index_from_url("zed-dock-action://8"), Some("8"));
-    }
-
-    #[test]
-    fn internal_url_contract_accepts_canonical_and_legacy_cli_schemes() {
-        for url in [
-            "orion://settings",
-            "zed://settings",
-            "orion-cli://server-name",
-            "zed-cli://legacy-server",
-        ] {
-            assert!(is_internal_app_url(url), "expected internal URL: {url}");
-        }
-        assert!(!is_internal_app_url("https://example.com"));
-    }
-
-    #[test]
-    fn canonical_cli_socket_path_uses_orion_name() {
-        let data_dir = Path::new("/tmp/orion-studio-test");
-        let socket_path = canonical_cli_socket_path(data_dir, "preview");
-        assert_eq!(socket_path, data_dir.join("orion-studio-preview.sock"));
-        assert!(!socket_path.to_string_lossy().contains("zed-preview.sock"));
-    }
-
     fn assert_ssh_parse(
         cx: &mut TestAppContext,
         input: &str,
@@ -1716,26 +1608,24 @@ mod tests {
     fn test_parse_agent_url(cx: &mut TestAppContext) {
         let _app_state = init_test(cx);
 
-        for url in ["orion://agent", "zed://agent"] {
-            let request = cx.update(|cx| {
-                OpenRequest::parse(
-                    RawOpenRequest {
-                        urls: vec![url.into()],
-                        ..Default::default()
-                    },
-                    cx,
-                )
-                .unwrap()
-            });
+        let request = cx.update(|cx| {
+            OpenRequest::parse(
+                RawOpenRequest {
+                    urls: vec!["zed://agent".into()],
+                    ..Default::default()
+                },
+                cx,
+            )
+            .unwrap()
+        });
 
-            match request.kind {
-                Some(OpenRequestKind::AgentPanel {
-                    external_source_prompt,
-                }) => {
-                    assert_eq!(external_source_prompt, None);
-                }
-                _ => panic!("Expected AgentPanel kind for {url}"),
+        match request.kind {
+            Some(OpenRequestKind::AgentPanel {
+                external_source_prompt,
+            }) => {
+                assert_eq!(external_source_prompt, None);
             }
+            _ => panic!("Expected AgentPanel kind"),
         }
     }
 
@@ -1786,7 +1676,7 @@ mod tests {
     }
 
     fn agent_url_with_prompt(prompt: &str) -> String {
-        let mut serializer = url::form_urlencoded::Serializer::new("orion://agent?".to_string());
+        let mut serializer = url::form_urlencoded::Serializer::new("zed://agent?".to_string());
         serializer.append_pair("prompt", prompt);
         serializer.finish()
     }
@@ -1856,14 +1746,7 @@ mod tests {
     fn test_parse_focus_app_url(cx: &mut TestAppContext) {
         let _app_state = init_test(cx);
 
-        for url in [
-            "orion://",
-            "orion://open",
-            "orion://open/",
-            "zed://",
-            "zed://open",
-            "zed://open/",
-        ] {
+        for url in ["zed://", "zed://open", "zed://open/"] {
             let request = cx.update(|cx| {
                 OpenRequest::parse(
                     RawOpenRequest {
@@ -1919,7 +1802,7 @@ mod tests {
         let request = cx.update(|cx| {
             OpenRequest::parse(
                 RawOpenRequest {
-                    urls: vec!["orion://git/commit/abc123?repo=path/to/repo".into()],
+                    urls: vec!["zed://git/commit/abc123?repo=path/to/repo".into()],
                     ..Default::default()
                 },
                 cx,

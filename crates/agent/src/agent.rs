@@ -3232,23 +3232,7 @@ fn model_id_to_selection(model_id: &AgentModelId, cx: &App) -> LanguageModelSele
     agent_settings::language_model_to_selection(&resolved, current_user_selection.as_ref())
 }
 
-pub static ORION_AGENT_ID: LazyLock<AgentId> = LazyLock::new(|| AgentId::new("Orion Agent"));
-
-// Older thread metadata persisted this identifier. New state uses `ORION_AGENT_ID`, while reads
-// continue to recognize this value so existing threads remain attached to the native agent.
-pub static LEGACY_ZED_AGENT_ID: LazyLock<AgentId> = LazyLock::new(|| AgentId::new("Zed Agent"));
-
-pub fn is_native_agent_id(agent_id: &str) -> bool {
-    agent_id == ORION_AGENT_ID.as_ref() || agent_id == LEGACY_ZED_AGENT_ID.as_ref()
-}
-
-pub fn canonicalize_native_agent_id(agent_id: AgentId) -> AgentId {
-    if is_native_agent_id(agent_id.as_ref()) {
-        ORION_AGENT_ID.clone()
-    } else {
-        agent_id
-    }
-}
+pub static ZED_AGENT_ID: LazyLock<AgentId> = LazyLock::new(|| AgentId::new("Zed Agent"));
 
 pub fn available_native_agent(cx: &App) -> AvailableAgent {
     let registry = LanguageModelRegistry::read_global(cx);
@@ -3273,8 +3257,8 @@ pub fn available_native_agent(cx: &App) -> AvailableAgent {
     }
 
     AvailableAgent {
-        id: ORION_AGENT_ID.to_string(),
-        name: ORION_AGENT_ID.0.clone(),
+        id: ZED_AGENT_ID.to_string(),
+        name: ZED_AGENT_ID.0.clone(),
         is_native: true,
         models,
     }
@@ -3311,11 +3295,11 @@ impl acp_thread::ReceiptSessionSubmissions for NativeSessionSubmissions {
 
 impl acp_thread::AgentConnection for NativeAgentConnection {
     fn agent_id(&self) -> AgentId {
-        ORION_AGENT_ID.clone()
+        ZED_AGENT_ID.clone()
     }
 
     fn telemetry_id(&self) -> SharedString {
-        "orion-studio".into()
+        "zed".into()
     }
 
     fn new_session(
@@ -3809,22 +3793,11 @@ impl ThreadEnvironment for NativeThreadEnvironment {
         // scope) at a client-side path would leak client environment into the
         // remote terminal and reference a directory that doesn't exist there.
         //
-<<<<<<< HEAD
-        // Linux and Windows are excluded: the bwrap sandbox (run directly on
-        // Linux, and via WSL on Windows) already mounts a fresh, writable
-        // `tmpfs` over `/tmp`, so the environment looks like a normal
-        // filesystem with no special `$TMPDIR` (which would only make the
-        // sandbox more obviously Orion Studio-specific). On Windows a per-thread
-        // `$TMPDIR` would also be a Windows path that's meaningless inside
-        // WSL, and adding it to the writable scope would bind a stray
-        // `/mnt/<drive>/...` path.
-=======
         // Linux and Windows are excluded: the bwrap sandbox on Linux mounts a
         // fresh, writable `tmpfs` over `/tmp`, and the Windows sandbox gives
         // each command its own writable `%TEMP%`, so the environment looks like
         // a normal filesystem with no special `$TMPDIR` (which would only make
         // the sandbox more obviously Zed-specific).
->>>>>>> upstream/main
         #[cfg_attr(any(target_os = "linux", target_os = "windows"), allow(unused_mut))]
         let mut extra_env = extra_env;
         #[cfg_attr(any(target_os = "linux", target_os = "windows"), allow(unused_mut))]
@@ -4469,22 +4442,6 @@ mod internal_tests {
     use serde_json::json;
     use settings::{LanguageModelProviderSetting, SettingsStore};
     use util::{path, rel_path::rel_path};
-
-    #[test]
-    fn native_agent_id_canonicalizes_legacy_persisted_identity() {
-        assert!(is_native_agent_id(ORION_AGENT_ID.as_ref()));
-        assert!(is_native_agent_id(LEGACY_ZED_AGENT_ID.as_ref()));
-        assert_eq!(
-            canonicalize_native_agent_id(LEGACY_ZED_AGENT_ID.clone()),
-            ORION_AGENT_ID.clone()
-        );
-
-        let external_agent_id = AgentId::new("external-agent");
-        assert_eq!(
-            canonicalize_native_agent_id(external_agent_id.clone()),
-            external_agent_id
-        );
-    }
 
     #[gpui::test]
     fn test_available_native_agent_hides_hidden_providers(cx: &mut TestAppContext) {
@@ -8727,7 +8684,7 @@ mod internal_tests {
                     name: "Fake".into(),
                     description: None,
                     icon: Some(acp_thread::AgentModelIcon::Named(
-                        ui::IconName::OrionAssistant
+                        ui::IconName::ZedAssistant
                     )),
                     is_latest: false,
                     disabled: None,

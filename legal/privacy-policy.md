@@ -1,39 +1,12 @@
 ---
-<<<<<<< HEAD
-title: Privacy and Upstream Applicability Notice
-slug: privacy-policy
----
-
-# Orion Studio Preview Privacy Notice
-=======
 title: Zed Industries Privacy Policy
 slug: privacy-policy
 ---
 
 **Last Updated**: November 18, 2026
->>>>>>> upstream/main
 
-## Scope and Non-Applicability
+## Summary
 
-<<<<<<< HEAD
-This page is an applicability notice for the open-source Orion Studio Preview.
-It is **not** a privacy policy issued by a declared Orion legal entity, and it
-does not invent an Orion company, operator, postal address, data controller, or
-set of privacy promises.
-
-No Orion-operated account, subscription, payment system, collaboration backend,
-AI proxy, extension marketplace, or other hosted online service is offered as
-part of the macOS Apple Silicon Preview. Downloading the Preview through GitHub,
-using macOS services, or configuring a third-party integration creates a direct
-relationship with those respective providers under their own terms and privacy
-practices.
-
-The application contains upstream and network-capable code. Users should review
-their settings and the policies of any agent, model provider, source-control
-host, extension source, or other integration they choose to enable. This notice
-does not claim that every inherited or user-configured network feature is
-available, operated by Orion Studio, or covered by an Orion privacy commitment.
-=======
 Zed Industries collects user information (name, email, username, IP address, etc.), device and usage data, and web analytics to improve our products and services, as well as payment details if you subscribe. We process but do not store audio/video/screenshare from collaboration sessions. How each Zed Industries product handles your source code is described in our [Terms of Services](https://zed.dev/terms) and product specific terms.
 
 **We don’t sell your data and we don’t allow AI providers to train on it**
@@ -45,27 +18,9 @@ Zed Industries collects user information (name, email, username, IP address, etc
 - To access, correct, or delete your data, email [privacy@zed.dev](mailto:privacy@zed.dev) with subject “Privacy Request”
 
 Questions? Contact us at [privacy@zed.dev](mailto:privacy@zed.dev). The full policy below contains complete details.
->>>>>>> upstream/main
 
-## Upstream Zed Attribution
+## Introduction
 
-<<<<<<< HEAD
-Orion Studio is derived from Zed and retains necessary attribution to Zed
-Industries, Inc. The Zed privacy policy previously reproduced in this file
-describes Zed's websites, software, accounts, subscriptions, and hosted
-services. It is not the Orion Studio Preview privacy policy and does not become
-applicable merely because this repository contains Zed-derived code.
-
-Users who separately use a Zed product or service should consult the official
-[Zed Privacy Policy](https://zed.dev/privacy-policy).
-
-## Questions and Sensitive Reports
-
-For a documentation question, open a
-[GitHub Issue](https://github.com/orion-agents/orion-studio/issues/new/choose)
-without including personal data or secrets. For a vulnerability or sensitive
-security concern, use the private process in [SECURITY.md](../SECURITY.md).
-=======
 This Privacy Policy explains how Zed Industries, Inc. (“**Zed Industries**,” “**we**,” “**our**,” or “**us**”) collects, uses, and shares your personal data when you use our websites (including [https://zed.dev](https://zed.dev)), our downloadable software (“**Software**”), our subscription service (“**Services**”), or otherwise interact with us.
 
 As used in this Privacy Policy, “personal data” means any information relating to an identified or identifiable individual and includes any information that constitutes “personally identifiable information,” “personal data,” or “personal information” under applicable privacy or data protection laws or regulations.
@@ -228,4 +183,3 @@ Zed Industries, Inc.
 2590 Welton St  
 Suite 200, PO Box 1916  
 Denver, CO 80205
->>>>>>> upstream/main

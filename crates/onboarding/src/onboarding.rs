@@ -15,8 +15,8 @@ use serde::Deserialize;
 use settings::{SettingsStore, VsCodeSettingsSource};
 use std::sync::Arc;
 use ui::{
-    Divider, KeyBinding, ParentElement as _, StatefulInteractiveElement, WithScrollbar as _,
-    prelude::*, rems_from_px,
+    Divider, KeyBinding, ParentElement as _, StatefulInteractiveElement, Vector, VectorName,
+    WithScrollbar as _, prelude::*, rems_from_px,
 };
 
 pub use workspace::welcome::ShowWelcome;
@@ -62,7 +62,7 @@ actions!(
         Finish,
         /// Sign in while in the onboarding flow.
         SignIn,
-        /// Open the user account in orion.dev while in the onboarding flow.
+        /// Open the user account in zed.dev while in the onboarding flow.
         OpenAccount,
         /// Resets the welcome screen hints to their initial state.
         ResetHints
@@ -279,11 +279,6 @@ impl Onboarding {
     }
 
     fn handle_sign_in(&mut self, _: &SignIn, window: &mut Window, cx: &mut Context<Self>) {
-        if !release_channel::ReleaseChannel::global(cx).hosted_services_available() {
-            cx.open_url(&zed_urls::account_url(cx));
-            return;
-        }
-
         let client = Client::global(cx);
         let workspace = self.workspace.clone();
 
@@ -355,27 +350,6 @@ impl Render for Onboarding {
                                     .gap_4()
                                     .child(Vector::square(VectorName::ZedLogo, rems(2.5)))
                                     .child(
-<<<<<<< HEAD
-                                        h_flex()
-                                            .gap_4()
-                                            .child(
-                                                Icon::new(IconName::Sparkle)
-                                                    .size(IconSize::XLarge)
-                                                    .color(Color::Accent),
-                                            )
-                                            .child(
-                                                v_flex()
-                                                    .child(
-                                                        Headline::new("Welcome to Orion Studio")
-                                                            .size(HeadlineSize::Small),
-                                                    )
-                                                    .child(
-                                                        Label::new("The editor for what's next")
-                                                            .color(Color::Muted)
-                                                            .size(LabelSize::Small)
-                                                            .italic(),
-                                                    ),
-=======
                                         v_flex()
                                             .child(
                                                 Headline::new("Welcome to Zed")
@@ -386,7 +360,6 @@ impl Render for Onboarding {
                                                     .color(Color::Muted)
                                                     .size(LabelSize::Small)
                                                     .italic(),
->>>>>>> upstream/main
                                             ),
                                     ),
                             )

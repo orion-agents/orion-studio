@@ -11,7 +11,7 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, anyhow};
-use futures::channel::oneshot::{self, Receiver};
+use futures::channel::oneshot::Receiver;
 use gpui_util::{ResultExt, get_powershell, new_std_command};
 use itertools::Itertools;
 use parking_lot::RwLock;
@@ -519,115 +519,6 @@ impl WindowsPlatform {
     }
 }
 
-<<<<<<< HEAD
-fn translate_accelerator(msg: &MSG) -> Option<()> {
-    if msg.message != WM_KEYDOWN && msg.message != WM_SYSKEYDOWN {
-        return None;
-    }
-
-    let result = unsafe {
-        SendMessageW(
-            msg.hwnd,
-            WM_GPUI_KEYDOWN,
-            Some(msg.wParam),
-            Some(msg.lParam),
-        )
-    };
-    (result.0 == 0).then_some(())
-}
-
-fn write_windows_credentials(target_name: &str, username: &str, password: &[u8]) -> Result<()> {
-    let mut username = username.encode_utf16().chain(Some(0)).collect_vec();
-    let mut target_name = target_name.encode_utf16().chain(Some(0)).collect_vec();
-    let credentials = CREDENTIALW {
-        LastWritten: unsafe { GetSystemTimeAsFileTime() },
-        Flags: CRED_FLAGS(0),
-        Type: CRED_TYPE_GENERIC,
-        TargetName: PWSTR::from_raw(target_name.as_mut_ptr()),
-        CredentialBlobSize: password.len() as u32,
-        CredentialBlob: password.as_ptr() as *mut _,
-        Persist: CRED_PERSIST_LOCAL_MACHINE,
-        UserName: PWSTR::from_raw(username.as_mut_ptr()),
-        ..CREDENTIALW::default()
-    };
-    unsafe {
-        CredWriteW(&credentials, 0).map_err(|error| {
-            anyhow!(
-                "Failed to write credentials to Windows Credential Manager: {}",
-                error,
-            )
-        })?;
-    }
-    Ok(())
-}
-
-fn read_windows_credentials(target_name: &str) -> Result<Option<(String, Vec<u8>)>> {
-    let target_name = target_name.encode_utf16().chain(Some(0)).collect_vec();
-    let mut credentials: *mut CREDENTIALW = std::ptr::null_mut();
-    let result = unsafe {
-        CredReadW(
-            PCWSTR::from_raw(target_name.as_ptr()),
-            CRED_TYPE_GENERIC,
-            None,
-            &mut credentials,
-        )
-    };
-
-    if let Err(error) = result {
-        if error.code() == ERROR_NOT_FOUND.to_hresult() {
-            return Ok(None);
-        }
-        return Err(anyhow!(
-            "Failed to read credentials from Windows Credential Manager: {}",
-            error,
-        ));
-    }
-
-    if credentials.is_null() {
-        return Ok(None);
-    }
-
-    let parsed_credentials = (|| -> Result<(String, Vec<u8>)> {
-        let username = unsafe { (*credentials).UserName.to_string()? };
-        let credential_blob_size = unsafe { (*credentials).CredentialBlobSize as usize };
-        let credential_blob = unsafe { (*credentials).CredentialBlob };
-        let password = if credential_blob_size == 0 {
-            Vec::new()
-        } else {
-            if credential_blob.is_null() {
-                return Err(anyhow!(
-                    "Windows Credential Manager returned a null credential blob"
-                ));
-            }
-            unsafe { std::slice::from_raw_parts(credential_blob, credential_blob_size) }.to_vec()
-        };
-        Ok((username, password))
-    })();
-
-    unsafe { CredFree(credentials as *const _ as _) };
-    parsed_credentials.map(Some)
-}
-
-fn delete_windows_credentials(target_name: &str) -> Result<()> {
-    let target_name = target_name.encode_utf16().chain(Some(0)).collect_vec();
-    match unsafe {
-        CredDeleteW(
-            PCWSTR::from_raw(target_name.as_ptr()),
-            CRED_TYPE_GENERIC,
-            None,
-        )
-    } {
-        Ok(()) => Ok(()),
-        Err(error) if error.code() == ERROR_NOT_FOUND.to_hresult() => Ok(()),
-        Err(error) => Err(anyhow!(
-            "Failed to delete credentials from Windows Credential Manager: {}",
-            error,
-        )),
-    }
-}
-
-=======
->>>>>>> upstream/main
 fn encode_restart_arguments(arguments: &[OsString]) -> OsString {
     // `Start-Process` accepts a single native command line, so quote each argument according to
     // the Windows argv parsing rules before passing the complete string through the environment.
@@ -1181,53 +1072,86 @@ impl Platform for WindowsPlatform {
                 password.len()
             )));
         }
-        let url = url.to_string();
-        let username = username.to_string();
+        let password = password.to_vec();
+        let mut username = username.encode_utf16().chain(Some(0)).collect_vec();
+        let mut target_name = windows_credentials_target_name(url)
+            .encode_utf16()
+            .chain(Some(0))
+            .collect_vec();
         self.background_executor().spawn(async move {
-            let target_name = windows_credentials_target_name(&url);
-            write_windows_credentials(&target_name, &username, &password)
+            let credentials = CREDENTIALW {
+                LastWritten: unsafe { GetSystemTimeAsFileTime() },
+                Flags: CRED_FLAGS(0),
+                Type: CRED_TYPE_GENERIC,
+                TargetName: PWSTR::from_raw(target_name.as_mut_ptr()),
+                CredentialBlobSize: password.len() as u32,
+                CredentialBlob: password.as_ptr() as *mut _,
+                Persist: CRED_PERSIST_LOCAL_MACHINE,
+                UserName: PWSTR::from_raw(username.as_mut_ptr()),
+                ..CREDENTIALW::default()
+            };
+            unsafe {
+                CredWriteW(&credentials, 0).map_err(|err| {
+                    anyhow!(
+                        "Failed to write credentials to Windows Credential Manager: {}",
+                        err,
+                    )
+                })?;
+            }
+            Ok(())
         })
     }
 
     fn read_credentials(&self, url: &str) -> Task<Result<Option<(String, Vec<u8>)>>> {
-        let url = url.to_string();
+        let target_name = windows_credentials_target_name(url)
+            .encode_utf16()
+            .chain(Some(0))
+            .collect_vec();
         self.background_executor().spawn(async move {
-            let target_name = windows_credentials_target_name(&url);
-            if let Some(credentials) = read_windows_credentials(&target_name)? {
-                return Ok(Some(credentials));
-            }
-
-            let legacy_target_name = legacy_windows_credentials_target_name(&url);
-            let Some(credentials) = read_windows_credentials(&legacy_target_name)? else {
-                return Ok(None);
+            let mut credentials: *mut CREDENTIALW = std::ptr::null_mut();
+            let result = unsafe {
+                CredReadW(
+                    PCWSTR::from_raw(target_name.as_ptr()),
+                    CRED_TYPE_GENERIC,
+                    None,
+                    &mut credentials,
+                )
             };
 
-            write_windows_credentials(&target_name, &credentials.0, &credentials.1)
-                .context("Failed to migrate legacy Windows credentials to the canonical key")?;
-            delete_windows_credentials(&legacy_target_name)
-                .context("Failed to remove the legacy Windows credential after migration")?;
+            if let Err(err) = result {
+                // ERROR_NOT_FOUND means the credential doesn't exist.
+                // Return Ok(None) to match macOS and Linux behavior.
+                if err.code() == ERROR_NOT_FOUND.to_hresult() {
+                    return Ok(None);
+                }
+                return Err(err.into());
+            }
 
-            Ok(Some(credentials))
+            if credentials.is_null() {
+                return Ok(None);
+            }
+
+            // SAFETY: `CredReadW` succeeded, so this points to a valid `CREDENTIALW` until `CredFree` below.
+            let result = unsafe { username_and_password(&*credentials) };
+            unsafe { CredFree(credentials as *const _ as _) };
+            result.map(Some)
         })
     }
 
     fn delete_credentials(&self, url: &str) -> Task<Result<()>> {
-        let url = url.to_string();
+        let target_name = windows_credentials_target_name(url)
+            .encode_utf16()
+            .chain(Some(0))
+            .collect_vec();
         self.background_executor().spawn(async move {
-            let target_name = windows_credentials_target_name(&url);
-            let legacy_target_name = legacy_windows_credentials_target_name(&url);
-            let canonical_result = delete_windows_credentials(&target_name)
-                .context("Failed to delete the canonical Windows credential");
-            let legacy_result = delete_windows_credentials(&legacy_target_name)
-                .context("Failed to delete the legacy Windows credential");
-
-            match (canonical_result, legacy_result) {
-                (Ok(()), Ok(())) => Ok(()),
-                (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),
-                (Err(canonical_error), Err(legacy_error)) => Err(anyhow!(
-                    "Failed to delete canonical and legacy Windows credentials: canonical: {canonical_error:#}; legacy: {legacy_error:#}"
-                )),
-            }
+            unsafe {
+                CredDeleteW(
+                    PCWSTR::from_raw(target_name.as_ptr()),
+                    CRED_TYPE_GENERIC,
+                    None,
+                )?
+            };
+            Ok(())
         })
     }
 
@@ -1880,66 +1804,7 @@ fn is_window_station_visible() -> bool {
     result.is_ok() && flags.dwFlags & WSF_VISIBLE as u32 != 0
 }
 
-<<<<<<< HEAD
-fn handle_gpu_device_lost(
-    directx_devices: &mut DirectXDevices,
-    platform_window: HWND,
-    validation_number: usize,
-    all_windows: &std::sync::Weak<RwLock<SmallVec<[TrackedWindow; 4]>>>,
-    text_system: &std::sync::Weak<DirectWriteTextSystem>,
-) -> Result<()> {
-    // Here we wait a bit to ensure the system has time to recover from the device lost state.
-    // If we don't wait, the final drawing result will be blank.
-    std::thread::sleep(std::time::Duration::from_millis(350));
-
-    *directx_devices = try_to_recover_from_device_lost(|| {
-        DirectXDevices::new().context("Failed to recreate new DirectX devices after device lost")
-    })?;
-    log::info!("DirectX devices successfully recreated.");
-
-    let lparam = LPARAM(directx_devices as *const _ as _);
-    unsafe {
-        SendMessageW(
-            platform_window,
-            WM_GPUI_GPU_DEVICE_LOST,
-            Some(WPARAM(validation_number)),
-            Some(lparam),
-        );
-    }
-
-    if let Some(text_system) = text_system.upgrade() {
-        text_system.handle_gpu_lost(&directx_devices)?;
-    }
-    if let Some(all_windows) = all_windows.upgrade() {
-        for window in all_windows.read().iter() {
-            unsafe {
-                SendMessageW(
-                    window.as_raw(),
-                    WM_GPUI_GPU_DEVICE_LOST,
-                    Some(WPARAM(validation_number)),
-                    Some(lparam),
-                );
-            }
-        }
-        std::thread::sleep(std::time::Duration::from_millis(200));
-        for window in all_windows.read().iter() {
-            unsafe {
-                SendMessageW(
-                    window.as_raw(),
-                    WM_GPUI_FORCE_UPDATE_WINDOW,
-                    Some(WPARAM(validation_number)),
-                    None,
-                );
-            }
-        }
-    }
-    Ok(())
-}
-
-const PLATFORM_WINDOW_CLASS_NAME: PCWSTR = w!("OrionStudio::PlatformWindow");
-=======
 const PLATFORM_WINDOW_CLASS_NAME: PCWSTR = w!("Zed::PlatformWindow");
->>>>>>> upstream/main
 
 fn register_platform_window_class() {
     let wc = WNDCLASSW {
