@@ -3232,7 +3232,23 @@ fn model_id_to_selection(model_id: &AgentModelId, cx: &App) -> LanguageModelSele
     agent_settings::language_model_to_selection(&resolved, current_user_selection.as_ref())
 }
 
-pub static ZED_AGENT_ID: LazyLock<AgentId> = LazyLock::new(|| AgentId::new("Zed Agent"));
+pub static ORION_AGENT_ID: LazyLock<AgentId> = LazyLock::new(|| AgentId::new("Orion Agent"));
+
+// Older thread metadata persisted this identifier. New state uses `ORION_AGENT_ID`, while reads
+// continue to recognize this value so existing threads remain attached to the native agent.
+pub static LEGACY_ZED_AGENT_ID: LazyLock<AgentId> = LazyLock::new(|| AgentId::new("Zed Agent"));
+
+pub fn is_native_agent_id(agent_id: &str) -> bool {
+    agent_id == ORION_AGENT_ID.as_ref() || agent_id == LEGACY_ZED_AGENT_ID.as_ref()
+}
+
+pub fn canonicalize_native_agent_id(agent_id: AgentId) -> AgentId {
+    if is_native_agent_id(agent_id.as_ref()) {
+        ORION_AGENT_ID.clone()
+    } else {
+        agent_id
+    }
+}
 
 pub fn available_native_agent(cx: &App) -> AvailableAgent {
     let registry = LanguageModelRegistry::read_global(cx);
@@ -3257,8 +3273,8 @@ pub fn available_native_agent(cx: &App) -> AvailableAgent {
     }
 
     AvailableAgent {
-        id: ZED_AGENT_ID.to_string(),
-        name: ZED_AGENT_ID.0.clone(),
+        id: ORION_AGENT_ID.to_string(),
+        name: ORION_AGENT_ID.0.clone(),
         is_native: true,
         models,
     }
@@ -3295,7 +3311,7 @@ impl acp_thread::ReceiptSessionSubmissions for NativeSessionSubmissions {
 
 impl acp_thread::AgentConnection for NativeAgentConnection {
     fn agent_id(&self) -> AgentId {
-        ZED_AGENT_ID.clone()
+        ORION_AGENT_ID.clone()
     }
 
     fn telemetry_id(&self) -> SharedString {
