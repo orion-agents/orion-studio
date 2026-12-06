@@ -9640,7 +9640,7 @@ mod tests {
 
     impl AgentServer for DelayedSelectionAgentServer {
         fn logo(&self) -> IconName {
-            IconName::ZedAgent
+            IconName::OrionAssistant
         }
 
         fn agent_id(&self) -> AgentId {

@@ -35,7 +35,7 @@ use gpui::{
 };
 use language::{Buffer, Language, Rope};
 use language_model::{
-    LanguageModelCompletionError, ProviderErrorCategory, ZED_CLOUD_PROVIDER_NAME,
+    LanguageModelCompletionError, ProviderErrorCategory, ORION_CLOUD_PROVIDER_NAME,
 };
 use markdown::{
     CodeBlockRenderer, CopyButtonVisibility, Markdown, MarkdownElement, MarkdownFont, MarkdownStyle,
@@ -189,7 +189,7 @@ impl From<anyhow::Error> for ThreadError {
                     },
                     ProviderErrorCategory::PromptTooLarge { .. } => Self::PromptTooLarge,
                     ProviderErrorCategory::PaymentRequired
-                        if provider == &ZED_CLOUD_PROVIDER_NAME =>
+                        if provider == &ORION_CLOUD_PROVIDER_NAME =>
                     {
                         Self::ZedPaymentRequired
                     }
@@ -4253,7 +4253,7 @@ pub(crate) mod tests {
     #[test]
     fn test_payment_required_from_zed_uses_upgrade_prompt() {
         let provider_error = LanguageModelCompletionError::from_provider_response(
-            ZED_CLOUD_PROVIDER_NAME,
+            ORION_CLOUD_PROVIDER_NAME,
             Some(http_client::StatusCode::PAYMENT_REQUIRED),
             None,
             "Payment required".to_string(),
