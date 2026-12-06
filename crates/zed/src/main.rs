@@ -222,33 +222,34 @@ fn legacy_migration_failed_on_launch(error: &paths::MigrationError) {
     build_application()
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
-            let window = match cx.open_window(gpui::WindowOptions::default(), |_, cx| {
+            let open_window = cx.open_window(gpui::WindowOptions::default(), |_, cx| {
                 cx.new(|_| gpui::Empty)
-            }) {
-                Ok(window) => window,
-                Err(window_error) => {
-                    eprintln!("{MESSAGE}: failed to open the error window: {window_error}");
-                    cx.quit();
-                    return;
+            });
+            cx.spawn(async move |cx| {
+                if let Ok(window) = open_window.await {
+                    window
+                        .update(cx, |_, window, cx| {
+                            let response = window.prompt(
+                                gpui::PromptLevel::Critical,
+                                MESSAGE,
+                                Some(&details),
+                                &["Exit"],
+                                cx,
+                            );
+
+                            cx.spawn_in(window, async move |_, cx| {
+                                response.await?;
+                                cx.update(|_, cx| cx.quit())
+                            })
+                            .detach_and_log_err(cx);
+                        })
+                        .log_err();
+                } else {
+                    eprintln!("{MESSAGE}: failed to open the error window");
+                    cx.update(|cx| cx.quit()).log_err();
                 }
-            };
-            if let Err(window_error) = window.update(cx, move |_, window, cx| {
-                let response = window.prompt(
-                    gpui::PromptLevel::Critical,
-                    MESSAGE,
-                    Some(&details),
-                    &["Exit"],
-                    cx,
-                );
-                cx.spawn_in(window, async move |_, cx| {
-                    response.await?;
-                    cx.update(|_, cx| cx.quit())
-                })
-                .detach_and_log_err(cx);
-            }) {
-                eprintln!("{MESSAGE}: failed to render the error window: {window_error}");
-                cx.quit();
-            }
+            })
+            .detach();
         });
 }
 
@@ -352,7 +353,7 @@ fn main() {
             app_version,
             app_commit_sha,
             *release_channel::RELEASE_CHANNEL,
-            client::telemetry::os_name(),
+            client::telemetry::guessed_os_name(),
             client::telemetry::os_version(),
         );
         println!("Orion Studio System Specs (from CLI):\n{}", system_specs);

@@ -16,6 +16,17 @@ actions!(
     ]
 );
 
+actions!(
+    orion_studio,
+    [
+        /// Opens the Orion Studio repository on GitHub.
+        #[action(deprecated_aliases = ["zed::OpenZedRepo"])]
+        OpenOrionStudioRepo,
+    ]
+);
+
+const ORION_STUDIO_REPO_URL: &str = "https://github.com/orion-agents/orion-studio";
+
 const ZED_REPO_URL: &str = "https://github.com/zed-industries/zed";
 
 const REQUEST_FEATURE_URL: &str = "https://github.com/zed-industries/zed/discussions/new/choose";
@@ -99,6 +110,9 @@ pub fn init(cx: &mut App) {
                 .detach();
             })
             .register_action(move |_, _: &OpenSupport, _, cx| cx.open_url(SUPPORT_URL))
+            .register_action(move |_, _: &OpenOrionStudioRepo, _, cx| {
+                cx.open_url(ORION_STUDIO_REPO_URL);
+            });
             .register_action(move |_, _: &OpenZedRepo, _, cx| {
                 cx.open_url(ZED_REPO_URL);
             });

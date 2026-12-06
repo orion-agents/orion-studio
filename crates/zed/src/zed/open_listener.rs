@@ -28,6 +28,25 @@ use std::time::Duration;
 use ui::SharedString;
 use util::ResultExt;
 use util::debug_panic;
+
+const ORION_CLI_URL_PREFIX: &str = "orion-cli://";
+const LEGACY_ZED_CLI_URL_PREFIX: &str = "zed-cli://";
+const ORION_DOCK_ACTION_URL_PREFIX: &str = "orion-dock-action://";
+const LEGACY_ZED_DOCK_ACTION_URL_PREFIX: &str = "zed-dock-action://";
+
+fn cli_server_name_from_url(url: &str) -> Option<&str> {
+    url.strip_prefix(ORION_CLI_URL_PREFIX)
+        .or_else(|| url.strip_prefix(LEGACY_ZED_CLI_URL_PREFIX))
+}
+
+fn app_url_path(url: &str) -> Option<&str> {
+    url.strip_prefix("orion://")
+        .or_else(|| url.strip_prefix("zed://"))
+}
+
+pub(super) fn is_internal_app_url(url: &str) -> bool {
+    app_url_path(url).is_some() || cli_server_name_from_url(url).is_some()
+}
 use util::paths::{PathStyle, PathWithPosition, url_path_to_path};
 use workspace::PathList;
 use workspace::item::ItemHandle;
