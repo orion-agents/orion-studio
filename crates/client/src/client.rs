@@ -41,6 +41,7 @@ use std::{
     convert::TryFrom,
     future::Future,
     marker::PhantomData,
+    path::PathBuf,
     sync::{
         Arc, LazyLock, Weak,
         atomic::{AtomicU64, Ordering},
