@@ -25,6 +25,7 @@ mod extensions;
 mod nix_build;
 mod production_environment;
 mod publish_extension_cli;
+mod publish_gpui;
 mod release_nightly;
 mod run_bundling;
 
