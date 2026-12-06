@@ -246,7 +246,7 @@ fn legacy_migration_failed_on_launch(error: &paths::MigrationError) {
                         .log_err();
                 } else {
                     eprintln!("{MESSAGE}: failed to open the error window");
-                    cx.update(|cx| cx.quit()).log_err();
+                    cx.update(|cx| cx.quit());
                 }
             })
             .detach();
