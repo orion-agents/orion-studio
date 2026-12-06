@@ -34,7 +34,7 @@ pub fn publish_gpui() -> Workflow {
 }
 
 fn plan(bump: &WorkflowInput) -> NamedJob {
-    let (authenticate, token) = steps::authenticate_as_zippy()
+    let (authenticate, token) = steps::authenticate_as_orion_automation()
         .for_repository(RepositoryTarget::new("zed-industries", &[]))
         .with_permissions([(TokenPermissions::Metadata, Level::Read)])
         .into();
@@ -209,7 +209,7 @@ fn authenticate_repository(level: Level) -> (Step<Use>, StepOutput) {
     if write {
         permissions.push((TokenPermissions::Workflows, Level::Write));
     }
-    steps::authenticate_as_zippy()
+    steps::authenticate_as_orion_automation()
         .for_repository(RepositoryTarget::new("zed-industries", &[REPOSITORY_NAME]))
         .with_permissions(permissions)
         .into()
