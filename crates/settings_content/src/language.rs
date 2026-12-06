@@ -94,7 +94,8 @@ pub enum EditPredictionProvider {
     None,
     #[default]
     Copilot,
-    Zed,
+    #[serde(rename = "orion", alias = "zed")]
+    Orion,
     Codestral,
     Ollama,
     OpenAiCompatibleApi,
@@ -102,9 +103,21 @@ pub enum EditPredictionProvider {
 }
 
 impl EditPredictionProvider {
+    pub fn is_orion(&self) -> bool {
+        match self {
+            EditPredictionProvider::Orion => true,
+            EditPredictionProvider::None
+            | EditPredictionProvider::Copilot
+            | EditPredictionProvider::Codestral
+            | EditPredictionProvider::Ollama
+            | EditPredictionProvider::OpenAiCompatibleApi
+            | EditPredictionProvider::Mercury => false,
+        }
+    }
+
     pub fn display_name(&self) -> Option<&'static str> {
         match self {
-            EditPredictionProvider::Zed => Some("Zed AI"),
+            EditPredictionProvider::Orion => Some("Orion AI"),
             EditPredictionProvider::Copilot => Some("GitHub Copilot"),
             EditPredictionProvider::Codestral => Some("Codestral"),
             EditPredictionProvider::Mercury => Some("Mercury"),
