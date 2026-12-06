@@ -705,7 +705,8 @@ pub struct ExtensionsSettingsContent {
 )]
 pub enum BaseKeymapContent {
     #[default]
-    Zed,
+    #[serde(alias = "Zed")]
+    Orion,
     VSCode,
     JetBrains,
     SublimeText,
