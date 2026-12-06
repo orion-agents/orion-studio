@@ -19,6 +19,7 @@ pub fn open_ai_compatible_api_url(cx: &App) -> SharedString {
         .into()
 }
 
+<<<<<<< HEAD
 pub const OPEN_AI_COMPATIBLE_CREDENTIALS_USERNAME: &str = "openai-compatible-api-token";
 const OPEN_AI_COMPATIBLE_TOKEN_ENV_VAR_NAME: &str =
     "ORION_STUDIO_OPEN_AI_COMPATIBLE_EDIT_PREDICTION_API_KEY";
@@ -54,6 +55,10 @@ pub static OPEN_AI_COMPATIBLE_TOKEN_ENV_VAR: LazyLock<EnvVar> = LazyLock::new(||
         std::env::var(LEGACY_OPEN_AI_COMPATIBLE_TOKEN_ENV_VAR_NAME)
     })
 });
+=======
+pub static OPEN_AI_COMPATIBLE_TOKEN_ENV_VAR: std::sync::LazyLock<EnvVar> =
+    env_var!("ZED_OPEN_AI_COMPATIBLE_EDIT_PREDICTION_API_KEY");
+>>>>>>> upstream/main
 
 struct GlobalOpenAiCompatibleApiKey(Entity<ApiKeyState>);
 
@@ -80,7 +85,7 @@ pub fn load_open_ai_compatible_api_token(
     let credentials_provider = zed_credentials_provider::global(cx);
     let api_url = open_ai_compatible_api_url(cx);
     open_ai_compatible_api_token(cx).update(cx, |key_state, cx| {
-        key_state.load_if_needed(api_url, |s| s, credentials_provider, cx)
+        key_state.load_cached(api_url, |key_state| key_state, credentials_provider, cx)
     })
 }
 

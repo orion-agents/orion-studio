@@ -30,14 +30,27 @@ If a worktree is not trusted, Orion Studio will indicate this with an exclamatio
 Trusting a worktree persists that decision between restarts. You can clear all trusted worktrees with the `workspace::ClearTrustedWorktrees` command.
 This command will restart Orion Studio, to ensure no untrusted settings, language servers or MCP servers persist.
 
+<<<<<<< HEAD
 This feature works locally and on SSH and WSL remote hosts. Orion Studio tracks trust information per host in these cases.
+=======
+Choosing "Stay in Restricted Mode" also persists between restarts, per worktree path and remote connection, so the security modal does not open automatically for that worktree again.
+The title bar icon and the `workspace::ToggleWorktreeSecurity` action still open it, and `workspace::ClearTrustedWorktrees` also clears these choices.
+
+This feature works locally and on SSH and WSL remote hosts. Zed tracks trust information per remote connection in these cases, so the same host on a different SSH port or with a different user is trusted separately.
+>>>>>>> upstream/main
 
 ## What is restricted
 
 Restricted Mode prevents:
 
+<<<<<<< HEAD
 - Project settings (`.orion/settings.json` and the legacy, read-only fallback
   `.zed/settings.json`) from being parsed and applied
+=======
+- Project settings (`.zed/settings.json`) from being parsed and applied
+- Project tasks (`.zed/tasks.json`, `.vscode/tasks.json`) and debug configurations (`.zed/debug.json`, `.vscode/launch.json`) from being applied
+- Automatic task hooks from running, including hooks defined in global tasks
+>>>>>>> upstream/main
 - Language servers from being installed and spawned
 - MCP servers from being installed and spawned
 

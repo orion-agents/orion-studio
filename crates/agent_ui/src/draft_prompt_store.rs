@@ -8,8 +8,13 @@
 //! alongside the storage so the sidebar's preview rendering can't drift from
 //! the format we persist.
 
+<<<<<<< HEAD
 use agent::is_native_agent_id;
 use agent_client_protocol::schema::v2 as acp_v2;
+=======
+use agent::ZED_AGENT_ID;
+use agent_client_protocol::v2::schema as acp_v2;
+>>>>>>> upstream/main
 use anyhow::Context as _;
 use db::kvp::KeyValueStore;
 use gpui::{App, AppContext as _, Entity, Task};

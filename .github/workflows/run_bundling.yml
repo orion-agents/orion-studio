@@ -160,7 +160,7 @@ jobs:
     if: |-
       (github.event.action == 'labeled' && github.event.label.name == 'run-bundling') ||
       (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'run-bundling'))
-    runs-on: namespace-profile-mac-large
+    runs-on: namespace-profile-mac-large-xcode26
     env:
       CARGO_INCREMENTAL: 0
     steps:
@@ -213,7 +213,7 @@ jobs:
     if: |-
       (github.event.action == 'labeled' && github.event.label.name == 'run-bundling') ||
       (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'run-bundling'))
-    runs-on: namespace-profile-mac-large
+    runs-on: namespace-profile-mac-large-xcode26
     env:
       CARGO_INCREMENTAL: 0
     steps:

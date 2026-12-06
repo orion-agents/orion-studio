@@ -15,10 +15,17 @@ Release Notes:
 - N/A _or_ Added/Fixed/Improved ...
 ```
 
+<<<<<<< HEAD
 On Wednesdays, we run [`get-preview-channel-changes`](https://github.com/orion-agents/orion-studio/blob/main/script/get-preview-channel-changes), which collects `Release Notes` lines from pull requests landing in preview, as described in the [Release](./release-notes.md) docs.
 
 The script outputs everything below the `Release Notes` line, including metadata such as the pull request author (if they are not an Orion Studio maintainer) and a link to the pull request.
 If you use `N/A`, the script skips your pull request entirely.
+=======
+On Wednesdays, we collect the `Release Notes` lines from pull requests landing in preview to compile the release notes.
+
+Everything below the `Release Notes` line is included, along with metadata such as the pull request author (if they are not a Zed team member) and a link to the pull request.
+If you use `N/A`, your pull request is skipped entirely.
+>>>>>>> upstream/main
 
 ## Guidelines for crafting your `Release Notes` line(s)
 

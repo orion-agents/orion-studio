@@ -65,11 +65,19 @@ Before submitting your extension upstream, make sure it meets the following requ
 
 ## MCP Server Extensions
 
+<<<<<<< HEAD
 > The upstream Zed project plans to deprecate MCP server extensions in favor of the MCP registry; upstream progress is tracked in [zed-industries/zed#59351](https://github.com/zed-industries/zed/issues/59351). Publish the server to the MCP registry as well if it must remain available to future upstream Zed versions.
 
 - Only provide one MCP server and nothing else.
 - Make sure your extension ID indicates it is an MCP server (e.g., by prefixing it with `mcp-server-` or suffixing it with `-mcp-server`).
 - Do not bundle the MCP server with the extension. Download it or check for it in the user's environment through the [`zed_extension_api` Rust API](https://docs.rs/zed_extension_api/latest/zed_extension_api/).
+=======
+MCP server extensions are being deprecated in favor of the MCP registry. Progress is tracked in [#59351](https://github.com/zed-industries/zed/issues/59351).
+
+As a consequence and to ease migration efforts, new MCP extension submissions will not be accepted at this time.
+
+Authors wishing to publish support for their MCP will have to follow along in the linked issue. Details on making registry-published MCP servers available in Zed will be shared as the migration progresses.
+>>>>>>> upstream/main
 
 ## Agent Server and Slash Command Extensions
 

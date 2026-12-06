@@ -24,7 +24,12 @@ To build Orion Studio from source, see the [macOS development documentation](./d
 
 ## System Requirements
 
+<<<<<<< HEAD
 The supported Preview requires:
+=======
+- macOS 12.0 (Monterey) or later
+- Apple Silicon (M1/M2/M3/M4) or Intel processor
+>>>>>>> upstream/main
 
 - macOS 11.0 or later; and
 - Apple Silicon (arm64).

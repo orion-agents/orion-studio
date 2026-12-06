@@ -201,6 +201,7 @@ pub struct Config {
 }
 
 impl Config {
+<<<<<<< HEAD
     pub fn is_development(&self) -> bool {
         self.orion_studio_environment == OrionStudioEnvironment::Development
     }
@@ -227,6 +228,13 @@ impl Config {
                 web_url.scheme() == "https" && cloud_url.scheme() == "https",
                 "staging and production Orion service URLs must use https"
             );
+=======
+    /// Returns the base Zed Cloud URL.
+    pub fn zed_cloud_url(&self) -> &str {
+        match self.zed_environment.as_ref() {
+            "development" => "http://localhost:8787",
+            _ => "https://cloud.zed.dev",
+>>>>>>> upstream/main
         }
         Ok(())
     }

@@ -88,6 +88,7 @@ impl Component for ButtonLink {
     fn preview(_window: &mut Window, _cx: &mut App) -> AnyElement {
         v_flex()
             .gap_6()
+<<<<<<< HEAD
             .child(
                 example_group(vec![single_example(
                     "Simple",
@@ -99,6 +100,12 @@ impl Component for ButtonLink {
                 )])
                 .vertical(),
             )
+=======
+            .child(example_group(vec![single_example(
+                "Simple",
+                ButtonLink::new("zed.dev", "https://zed.dev").into_any_element(),
+            )]))
+>>>>>>> upstream/main
             .into_any_element()
     }
 }

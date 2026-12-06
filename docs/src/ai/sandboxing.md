@@ -23,10 +23,6 @@ sandbox?](#trust) for more details.
 Sandboxing applies only to Orion Studio Agent. It does not sandbox Orion Studio itself, language servers, extensions, tasks, your normal
 terminal tabs, [External Agents](./external-agents.md), or [Terminal Threads](./terminal-threads.md).
 
-> **Note**: Under some conditions, sandboxes on Windows are weaker than those on
-> Linux and MacOS, and may not prevent all escape attempts. See
-> [Windows](#windows) for more detail.
-
 ## Sandboxed Tools {#sandboxed-tools}
 
 Orion Studio Agent sandboxing currently applies to the `terminal` and `fetch` tools.
@@ -46,7 +42,7 @@ Sandboxing is supported, in some form, on all platforms. In order to sandbox a
 `terminal` tool call, the following is required:
 
 - On Linux, a runnable, non-setuid `bwrap` binary must be on the `$PATH`. See [Installing Bubblewrap](#installing-bubblewrap).
-- On Windows, WSL must be available.
+- On Windows, Windows 11 with Process Security Environment support: version 24H2, 25H2, or 26H1 with the August 2026 update or later, or 26H2 with the September 2026 update or later. See [Windows](#windows).
 
 There are no extra requirements on MacOS.
 
@@ -63,7 +59,7 @@ By default, sandboxed Orion Studio Agent tool actions have these restrictions:
 | Git metadata        | `.git` directories and linked worktree Git metadata remain readable but are not writable while sandboxed.                                                                              |
 | Temporary files     | Terminal commands receive a writable temporary location. The exact behavior differs by platform.                                                                                       |
 | Other writes        | Writes outside the default writable locations are blocked unless you approve a broader sandbox request.                                                                                |
-| Outbound networking | Network access is blocked unless you approve a host-specific or unrestricted network sandbox request. Host-specific enforcement is not available on every platform.                    |
+| Outbound networking | Network access is blocked unless you approve a host-specific or unrestricted network sandbox request.                                                                                  |
 | Local IPC sockets   | Sandboxed commands cannot open Unix-domain sockets (for example, to the desktop session bus or a container daemon), which could otherwise be used to run commands outside the sandbox. |
 
 ## How much can I trust the sandbox? {#trust}
@@ -232,7 +228,7 @@ after host-specific network access is approved.
 If Bubblewrap is unavailable or cannot create a sandbox in the current environment, Orion Studio may run the command without the OS
 sandbox and show a warning in the tool output.
 
-> **Warning**: On Linux and WSL, restrictions on filesystem objects are
+> **Warning**: On Linux and Windows, restrictions on filesystem objects are
 > determined at _sandbox creation time_. Among other things, this means that an
 > agent given access to a non-Git-repo directory `/foo` could create
 > `/foo/.git`. See [How much can I trust the sandbox?](#trust) for more
@@ -255,8 +251,6 @@ being phased out for security concerns, and so Orion Studio's sandbox _explicitl
 setuid `bwrap` binaries_.
 
 ##### Ubuntu-specific requirements {#installing-bubblewrap-ubuntu}
-
-> **Note:** The following does not affect Ubuntu on WSL.
 
 Bubblewrap relies on a Linux kernel feature known as "namespaces". Unprivileged
 users on many systems can create namespaces, but historically, this feature has
@@ -288,6 +282,7 @@ sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
 
 ### Windows {#windows}
 
+<<<<<<< HEAD
 On Windows, Orion Studio Agent sandboxing is supported only when the agent action runs inside WSL.
 
 > **Warning**: Due to limitations in WSL's implementation, it is possible that a
@@ -301,9 +296,28 @@ On Windows, Orion Studio Agent sandboxing is supported only when the agent actio
 Orion Studio uses the Linux Bubblewrap sandbox inside WSL because WSL provides the Linux process and filesystem primitives that
 Bubblewrap needs. Native Windows processes do not currently have the same sandbox integration in Orion Studio, so a native Windows
 command cannot be confined by Orion Studio Agent's OS sandbox in the same way.
+=======
+On Windows, Zed runs sandboxed terminal commands in a Windows AppContainer.
+Windows 10 isn't supported; see [Requirements](#requirements). If the sandbox can't be created, Zed asks whether to run
+the command without it.
 
-When running inside WSL, the Linux sandboxing behavior applies, including the requirement that `bwrap` not be setuid-root:
+Sandboxed terminal commands:
 
+- run in PowerShell rather than Git Bash, and so do commands you approve to run unsandboxed
+- can read the filesystem on local drives
+- can write inside open project directories, except protected Git metadata
+- can write to a per-command temporary directory exposed through `%TEMP%` and `%TMP%`, which is removed when the command finishes
+- can read protected Git metadata
+- cannot write protected Git metadata, even if you approve broader write access
+- cannot write elsewhere unless you approve additional paths or broader write access
+- cannot reach the network unless you approve network access
+>>>>>>> upstream/main
+
+When host-specific network access is approved on Windows, Zed uses an HTTP/HTTPS proxy so access can be limited to
+approved hosts. The proxy is set through the proxy environment variables and as the command's WinHTTP proxy. Tools that
+honor neither may need the proxy configured explicitly.
+
+<<<<<<< HEAD
 - filesystem isolation is provided by Bubblewrap
 - protected Git metadata contents remain readable, but writes are blocked
 - `/tmp` is temporary for sandboxed terminal calls
@@ -381,6 +395,9 @@ mostly-benevolent-but-sometimes-careless agent.
 Given this, we cannot give the same guarantees about sandbox security as we do
 for more standard cases. However, even with this weakened guarantee, the sandbox
 still helps keep you much safer than without it, so it's worth keeping enabled.
+=======
+Some programs aren't yet compatible with AppContainer and have to run without the sandbox.
+>>>>>>> upstream/main
 
 ## Choosing What to Approve {#choosing-what-to-approve}
 

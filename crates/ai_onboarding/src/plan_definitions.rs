@@ -53,7 +53,11 @@ impl PlanDefinitions {
     pub fn student_plan(&self) -> impl IntoElement {
         List::new()
             .child(ListBulletItem::new("Unlimited edit predictions"))
+<<<<<<< HEAD
             .child(ListBulletItem::new("$10 of tokens in Orion Agent"))
+=======
+            .child(ListBulletItem::new("$10/month in GPT Luna credits"))
+>>>>>>> upstream/main
             .child(ListBulletItem::new(
                 "Optional credit packs for additional usage",
             ))

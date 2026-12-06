@@ -689,7 +689,7 @@ jobs:
     - run_tests_mac
     - clippy_mac
     - check_scripts
-    runs-on: namespace-profile-mac-large
+    runs-on: namespace-profile-mac-large-xcode26
     env:
       CARGO_INCREMENTAL: 0
       ORION_STUDIO_REQUIRE_SIGNED_RELEASE: '1'
@@ -781,7 +781,7 @@ jobs:
     - run_tests_mac
     - clippy_mac
     - check_scripts
-    runs-on: namespace-profile-mac-large
+    runs-on: namespace-profile-mac-large-xcode26
     env:
       CARGO_INCREMENTAL: 0
       ORION_STUDIO_REQUIRE_SIGNED_RELEASE: '1'

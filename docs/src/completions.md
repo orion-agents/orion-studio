@@ -7,8 +7,13 @@ description: Orion Studio's code completions from language servers and edit pred
 
 Orion Studio supports two sources for completions:
 
+<<<<<<< HEAD
 1. "Code Completions" provided by Language Servers (LSPs) automatically installed by Orion Studio or via [Orion Studio Language Extensions](languages.md).
 2. "Edit Predictions" provided by Zeta or external providers such as [GitHub Copilot](#github-copilot).
+=======
+1. "Code Completions" provided by Language Servers (LSPs) automatically installed by Zed or via [Zed Language Extensions](languages.md).
+2. "Edit Predictions" provided by Zed's own Zeta model or by external providers like [GitHub Copilot](./ai/edit-prediction.md#github-copilot).
+>>>>>>> upstream/main
 
 ## Language Server Code Completions {#code-completions}
 

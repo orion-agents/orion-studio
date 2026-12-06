@@ -41,14 +41,6 @@ use std::thread;
 /// inodes we captured (the bind-source TOCTOU backstop) and (b) run the
 /// restricted-network HTTP bridge. See `README.md` for the design.
 const LAUNCHER_FLAG: &str = "--zed-linux-sandbox-launcher";
-/// Re-exec marker for the WSL-side helper. This runs *inside WSL* (a Linux
-/// process) and does what `Sandbox::wrap` + the validation-fd sender do
-/// in-process on native Linux: capture the writable binds' `O_PATH` fds, stand
-/// up the validation socket, assemble the bwrap invocation, and spawn it. The
-/// capture must happen WSL-side because a Windows process holds no Linux fds.
-/// See `README.md`. Shared with the Windows side via `crate::WSL_SANDBOX_HELPER_FLAG`.
-const WSL_HELPER_FLAG: &str = crate::WSL_SANDBOX_HELPER_FLAG;
-const WSL_RESOLVE_FLAG: &str = crate::WSL_SANDBOX_RESOLVE_FLAG;
 /// Sentinel argv token meaning "this optional field is absent".
 const LAUNCHER_NONE: &str = "-";
 const PROXY_SOCKET_SANDBOX_PATH_PREFIX: &str = "/tmp/zed-sandbox";
@@ -451,9 +443,6 @@ impl ValidationFdSender {
         let sandbox_socket_path = unique_validation_socket_sandbox_path();
         let shutdown = Arc::new(AtomicBool::new(false));
 
-        // We use std threading APIs here because this code is run from both the
-        // Linux zed binary and also the WSL helper, which does not have a GPUI
-        // runtime.
         thread::Builder::new()
             .name("zed-sandbox-validation".to_string())
             .spawn({
@@ -1133,6 +1122,7 @@ fn lstat_dev_ino(path: &Path) -> std::io::Result<(u64, u64)> {
     Ok((metadata.dev(), metadata.ino()))
 }
 
+<<<<<<< HEAD
 /// A decoded WSL-helper invocation (`--wsl-sandbox-helper`). All fields are
 /// produced by the trusted Windows side and parsed before any untrusted command
 /// runs.
@@ -1402,6 +1392,8 @@ fn run_wsl_helper(invocation: WslHelperInvocation) -> ! {
     }
 }
 
+=======
+>>>>>>> upstream/main
 fn run_bridge_listener(listener: TcpListener, socket_path: PathBuf) {
     for stream in listener.incoming() {
         match stream {
@@ -1655,49 +1647,6 @@ mod tests {
         assert_eq!(
             decoded.args,
             vec![OsString::from("-c"), OsString::from("echo hi there")]
-        );
-    }
-
-    #[test]
-    fn test_wsl_helper_args_round_trip() {
-        let argv = launcher_argv(
-            "/path/to/zed",
-            vec![
-                WSL_HELPER_FLAG,
-                "/usr/bin/bwrap",
-                // base bwrap options (3 tokens)
-                "3",
-                "--ro-bind",
-                "/",
-                "/",
-                // writable binds to validate (1)
-                "1",
-                "/work/a",
-                "--",
-                "/bin/sh",
-                "-c",
-                "echo hi",
-            ],
-        );
-
-        let decoded = parse_wsl_helper_args(argv)
-            .expect("should be recognized as a WSL helper invocation")
-            .expect("should decode successfully");
-
-        assert_eq!(decoded.bwrap_path, PathBuf::from("/usr/bin/bwrap"));
-        assert_eq!(
-            decoded.base_args,
-            vec![
-                OsString::from("--ro-bind"),
-                OsString::from("/"),
-                OsString::from("/")
-            ]
-        );
-        assert_eq!(decoded.writable_paths, vec![PathBuf::from("/work/a")]);
-        assert_eq!(decoded.program, OsString::from("/bin/sh"));
-        assert_eq!(
-            decoded.args,
-            vec![OsString::from("-c"), OsString::from("echo hi")]
         );
     }
 

@@ -36,7 +36,14 @@ Clone the [Orion Studio repository](https://github.com/orion-agents/orion-studio
   brew install cmake
   ```
 
+<<<<<<< HEAD
 ## Building Orion Studio from Source
+=======
+Release bundling with `script/bundle-mac` requires the macOS 26 SDK or newer, provided by Xcode 26 or newer.
+The bundled app requires macOS 12.0 (Monterey) or later.
+
+## Building Zed from Source
+>>>>>>> upstream/main
 
 Once you have the dependencies installed, you can build Orion Studio using [Cargo](https://doc.rust-lang.org/cargo/).
 
@@ -74,7 +81,11 @@ You must grant Screen Recording permission to your terminal:
 ### Running Visual Tests
 
 ```sh
+<<<<<<< HEAD
 cargo run -p orion-studio --bin orion_studio_visual_test_runner --features visual-tests
+=======
+cargo run -p zed --bin zed-visual-test-runner --features visual-tests
+>>>>>>> upstream/main
 ```
 
 ### Baseline Images
@@ -89,7 +100,11 @@ Before making any UI changes, generate baseline images from a known-good state:
 
 ```sh
 git checkout origin/main
+<<<<<<< HEAD
 UPDATE_BASELINE=1 cargo run -p orion-studio --bin orion_studio_visual_test_runner --features visual-tests
+=======
+UPDATE_BASELINE=1 cargo run -p zed --bin zed-visual-test-runner --features visual-tests
+>>>>>>> upstream/main
 git checkout -
 ```
 
@@ -100,7 +115,11 @@ This creates baselines that reflect the current expected UI.
 When UI changes are intentional, update the baseline images after your changes:
 
 ```sh
+<<<<<<< HEAD
 UPDATE_BASELINE=1 cargo run -p orion-studio --bin orion_studio_visual_test_runner --features visual-tests
+=======
+UPDATE_BASELINE=1 cargo run -p zed --bin zed-visual-test-runner --features visual-tests
+>>>>>>> upstream/main
 ```
 
 > **Note:** In the future, baselines may be stored externally. For now, they
