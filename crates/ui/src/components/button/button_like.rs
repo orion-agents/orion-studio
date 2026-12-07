@@ -1,12 +1,12 @@
 use documented::Documented;
 use gpui::{
-    AnyElement, AnyView, BoxShadow, ClickEvent, CursorStyle, DefiniteLength, FocusHandle, Hsla,
+    AnyElement, AnyView, ClickEvent, CursorStyle, DefiniteLength, FocusHandle, Hsla, Length,
     MouseButton, MouseClickEvent, MouseDownEvent, MouseUpEvent, Rems, Role, StyleRefinement,
-    Toggled, px, relative, transparent_black,
+    Toggled, relative, transparent_black,
 };
 use smallvec::SmallVec;
 
-use crate::{DynamicSpacing, ElevationIndex, PixelChromeRadius, PixelChromeStroke, prelude::*};
+use crate::{DynamicSpacing, ElevationIndex, prelude::*};
 
 /// A trait for buttons that can be Selected. Enables setting the [`ButtonStyle`] of a button when it is selected.
 pub trait SelectableButton: Toggleable {
@@ -189,7 +189,6 @@ impl ButtonLikeRounding {
 #[derive(Debug, Clone)]
 pub(crate) struct ButtonLikeStyles {
     pub background: Hsla,
-    #[allow(unused)]
     pub border_color: Hsla,
     #[allow(unused)]
     pub label_color: Hsla,
@@ -486,13 +485,17 @@ pub struct ButtonLike {
     pub(super) disabled: bool,
     pub(super) selected: bool,
     pub(super) selected_style: Option<ButtonStyle>,
+<<<<<<< HEAD
+=======
+    pub(super) background: Option<Hsla>,
+>>>>>>> release/v1.17.2
     pub(super) hover_background: Option<Hsla>,
     pub(super) active_background: Option<Hsla>,
     pub(super) width: Option<DefiniteLength>,
-    pub(super) height: Option<DefiniteLength>,
+    pub(super) height: Option<Length>,
     pub(super) layer: Option<ElevationIndex>,
     tab_index: Option<isize>,
-    size: ButtonSize,
+    pub(super) size: ButtonSize,
     rounding: Option<ButtonLikeRounding>,
     pub(super) aria_label: Option<SharedString>,
     aria_description: Option<SharedString>,
@@ -523,6 +526,10 @@ impl ButtonLike {
             disabled: false,
             selected: false,
             selected_style: None,
+<<<<<<< HEAD
+=======
+            background: None,
+>>>>>>> release/v1.17.2
             hover_background: None,
             active_background: None,
             width: None,
@@ -567,7 +574,12 @@ impl ButtonLike {
     }
 
     pub fn height(mut self, height: DefiniteLength) -> Self {
-        self.height = Some(height);
+        self.height = Some(height.into());
+        self
+    }
+
+    pub fn auto_height(mut self) -> Self {
+        self.height = Some(Length::Auto);
         self
     }
 
@@ -759,7 +771,11 @@ impl RenderOnce for ButtonLike {
             self.style,
             ButtonStyle::Outlined | ButtonStyle::OutlinedGhost | ButtonStyle::OutlinedCustom(_)
         );
-        let focus_ring_color = cx.theme().colors().border_focused;
+
+        let enabled_style = style.enabled(self.layer, cx);
+        let active_background = self
+            .active_background
+            .unwrap_or_else(|| style.active(cx).background);
 
         let active_background = self
             .active_background
@@ -802,15 +818,12 @@ impl RenderOnce for ButtonLike {
             .when_some(self.width, |this, width| {
                 this.w(width).justify_center().text_center()
             })
-            .when(is_outlined, |this| {
-                this.border(PixelChromeStroke::Border.width())
-            })
+            .when(is_outlined, |this| this.border_1())
             .when_some(self.rounding, |this, rounding| {
-                let radius = PixelChromeRadius::Control.pixels();
-                this.when(rounding.top_left, |this| this.rounded_tl(radius))
-                    .when(rounding.top_right, |this| this.rounded_tr(radius))
-                    .when(rounding.bottom_right, |this| this.rounded_br(radius))
-                    .when(rounding.bottom_left, |this| this.rounded_bl(radius))
+                this.when(rounding.top_left, |this| this.rounded_tl_sm())
+                    .when(rounding.top_right, |this| this.rounded_tr_sm())
+                    .when(rounding.bottom_right, |this| this.rounded_br_sm())
+                    .when(rounding.bottom_left, |this| this.rounded_bl_sm())
             })
             .gap(DynamicSpacing::Base04.rems(cx))
             .map(|this| match self.size {
@@ -820,15 +833,8 @@ impl RenderOnce for ButtonLike {
                 }
                 ButtonSize::None => this.px_px(),
             })
-            .border_color(style.enabled(self.layer, cx).border_color)
-            .bg(style.enabled(self.layer, cx).background)
-            .when(!is_outlined, |this| {
-                this.shadow(vec![
-                    BoxShadow::new(px(0.), px(0.), style.enabled(self.layer, cx).border_color)
-                        .spread_radius(PixelChromeStroke::Border.width())
-                        .inset(),
-                ])
-            })
+            .border_color(enabled_style.border_color)
+            .bg(self.background.unwrap_or(enabled_style.background))
             .when(self.disabled, |this| {
                 if self.cursor_style == CursorStyle::PointingHand {
                     this.cursor_not_allowed()
@@ -840,6 +846,7 @@ impl RenderOnce for ButtonLike {
                 let hovered_style = style.hovered(self.layer, cx);
                 let hover_background = self.hover_background.unwrap_or(hovered_style.background);
                 let focus_color = |refinement: StyleRefinement| refinement.bg(hover_background);
+<<<<<<< HEAD
                 let focus_ring = || {
                     vec![
                         BoxShadow::new(px(0.), px(0.), focus_ring_color)
@@ -847,6 +854,8 @@ impl RenderOnce for ButtonLike {
                             .inset(),
                     ]
                 };
+=======
+>>>>>>> release/v1.17.2
 
                 this.cursor(self.cursor_style)
                     .hover(focus_color)
@@ -854,10 +863,9 @@ impl RenderOnce for ButtonLike {
                         if is_outlined {
                             this.focus_visible(|s| {
                                 s.border_color(cx.theme().colors().border_focused)
-                                    .shadow(focus_ring())
                             })
                         } else {
-                            this.focus_visible(|s| focus_color(s).shadow(focus_ring()))
+                            this.focus_visible(focus_color)
                         }
                     })
                     .active(|active| active.bg(active_background))

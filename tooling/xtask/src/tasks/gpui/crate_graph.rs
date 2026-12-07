@@ -20,6 +20,17 @@ pub fn is_gpui_root(package: PackageMetadata<'_>) -> bool {
 
 /// Returns all GPUI crates in the current workspace
 pub fn gpui_crates(graph: &PackageGraph) -> Result<PackageSet<'_>> {
+<<<<<<< HEAD
+=======
+    Ok(
+        release_dependencies(graph)?.filter(DependencyDirection::Reverse, |package| {
+            package.in_workspace() || is_zed_fork(package.source())
+        }),
+    )
+}
+
+pub(super) fn release_dependencies(graph: &PackageGraph) -> Result<PackageSet<'_>> {
+>>>>>>> release/v1.17.2
     let roots = graph
         .workspace()
         .iter_by_name()
@@ -28,6 +39,7 @@ pub fn gpui_crates(graph: &PackageGraph) -> Result<PackageSet<'_>> {
         .collect::<Vec<_>>();
     ensure!(!roots.is_empty(), "no GPUI crates found in the workspace");
 
+<<<<<<< HEAD
     let dependencies = graph
         .query_forward(roots)?
         // we do not need dev dependencies for releases
@@ -39,6 +51,12 @@ pub fn gpui_crates(graph: &PackageGraph) -> Result<PackageSet<'_>> {
             package.in_workspace() || is_zed_fork(package.source())
         }),
     )
+=======
+    Ok(graph
+        .query_forward(roots)?
+        // we do not need dev dependencies for releases
+        .resolve_with_fn(|_, link| !link.dev_only()))
+>>>>>>> release/v1.17.2
 }
 
 pub fn explain_crate<'graph>(
@@ -64,7 +82,11 @@ pub fn explain_crate<'graph>(
     Ok(dependents.intersection(&dependencies))
 }
 
+<<<<<<< HEAD
 fn is_zed_fork(source: PackageSource<'_>) -> bool {
+=======
+pub(super) fn is_zed_fork(source: PackageSource<'_>) -> bool {
+>>>>>>> release/v1.17.2
     let Some(ExternalSource::Git { repository, .. }) = source.parse_external() else {
         return false;
     };

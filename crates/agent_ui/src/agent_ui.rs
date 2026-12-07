@@ -1,31 +1,30 @@
 mod agent_configuration;
 pub mod agent_connection_store;
 mod agent_diff;
-mod agent_model_selector;
 mod agent_panel;
 mod agent_registry_ui;
-mod ai_native_conversation_item;
 mod buffer_codegen;
 mod completion_provider;
 mod config_options;
 mod context;
 mod context_server_configuration;
+mod ai_native_conversation_item;
+mod task_environment;
 pub(crate) mod conversation_view;
 mod diagnostics;
 pub mod draft_prompt_store;
 mod entry_view_state;
 mod external_source_prompt;
-mod favorite_models;
 mod inline_assistant;
 mod inline_prompt_editor;
-mod language_model_selector;
 mod mention_set;
 mod message_editor;
 mod mode_selector;
+mod model_search;
 mod model_selector;
 mod model_selector_popover;
 mod profile_selector;
-mod task_environment;
+mod system_notifications;
 mod terminal_codegen;
 mod terminal_inline_assistant;
 pub mod terminal_thread_metadata_store;
@@ -43,7 +42,11 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use ::ui::IconName;
+<<<<<<< HEAD
 use agent_client_protocol::schema::{v1 as acp_v1, v2 as acp_v2};
+=======
+use agent_client_protocol::v2::schema as acp_v2;
+>>>>>>> release/v1.17.2
 use agent_settings::{AgentProfileId, AgentSettings};
 use anyhow::Context as _;
 use command_palette_hooks::CommandPaletteFilter;
@@ -58,9 +61,13 @@ use language::{
     LanguageRegistry,
     language_settings::{AllLanguageSettings, EditPredictionProvider},
 };
+<<<<<<< HEAD
 use language_model::{
     LanguageModel, LanguageModelId, LanguageModelProviderId, LanguageModelRegistry,
 };
+=======
+use language_model::{LanguageModelId, LanguageModelProviderId, LanguageModelRegistry};
+>>>>>>> release/v1.17.2
 use project::{AgentId, DisableAiSettings, Project, ProjectPath};
 use prompt_store::{self, PromptBuilder, rules_to_skills_migration};
 use rope::Point;
@@ -81,7 +88,6 @@ pub use crate::agent_panel::{
     AgentPanel, AgentPanelEvent, AgentPanelTerminalInfo, TerminalId, ThreadTitleRegenerationResult,
 };
 use crate::agent_registry_ui::AgentRegistryPage;
-pub use crate::ai_native_conversation_item::AiNativeConversationItem;
 pub use crate::inline_assistant::InlineAssistant;
 pub use crate::message_editor::MessageEditorEvent;
 pub use crate::thread_metadata_store::ThreadId;
@@ -91,15 +97,15 @@ pub use conversation_view::{
     CENTER_READING_COLUMN_WIDTH, ConversationSurface, ConversationView, StateChange,
 };
 pub use external_source_prompt::ExternalSourcePrompt;
+pub use task_environment::{TaskEnvironmentPanel, ToggleTaskEnvironment};
 pub(crate) use mode_selector::ModeSelector;
 pub(crate) use model_selector::ModelSelector;
 pub(crate) use model_selector_popover::ModelSelectorPopover;
-pub use task_environment::{TaskEnvironmentPanel, ToggleTaskEnvironment};
 pub use thread_import::{
     AcpThreadImportOnboarding, CrossChannelImportOnboarding, ThreadImportModal,
     channels_with_threads, import_threads_from_other_channels,
 };
-use zed_actions;
+pub use zed_actions::agent::CycleFavoriteModels;
 pub use zed_actions::{CreateWorktree, NewWorktreeBranchTarget, SwitchWorktree};
 
 pub(crate) fn resolve_agent_image(
@@ -159,7 +165,11 @@ pub(crate) fn project_path_for_file_link(
         Some(project_path)
     };
     let path = SanitizedPath::new(path).as_path();
+<<<<<<< HEAD
     if path_style.is_absolute(path.to_str()?) {
+=======
+    if path_style.is_absolute(path) {
+>>>>>>> release/v1.17.2
         let project_path = project.project_path_for_absolute_path(path, cx)?;
         let worktree = project.worktree_for_id(project_path.worktree_id, cx)?;
         let root = worktree.read(cx).abs_path();
@@ -307,8 +317,6 @@ actions!(
         ToggleProfileSelector,
         /// Cycles through available session modes.
         CycleModeSelector,
-        /// Cycles through favorited models in the ACP model selector.
-        CycleFavoriteModels,
         /// Expands the message editor to full size.
         ExpandMessageEditor,
         /// Archives the currently selected thread.
@@ -323,14 +331,6 @@ actions!(
         CycleNextInlineAssist,
         /// Cycles to the previous inline assist suggestion.
         CyclePreviousInlineAssist,
-        /// Moves focus up in the interface.
-        FocusUp,
-        /// Moves focus down in the interface.
-        FocusDown,
-        /// Moves focus left in the interface.
-        FocusLeft,
-        /// Moves focus right in the interface.
-        FocusRight,
         /// Opens the active thread as a markdown file.
         OpenActiveThreadAsMarkdown,
         /// Opens the agent diff view to review changes.
@@ -390,6 +390,12 @@ actions!(
         ToggleThinkingEffortMenu,
         /// Toggles fast mode for models that support it.
         ToggleFastMode,
+        /// Switches between Fast and Ultrafast when faster responses are enabled.
+        CycleResponseSpeed,
+        /// Resets a thread-only thread to your default profile, model, and model options.
+        ResetThreadToDefaults,
+        /// Saves a thread-only thread's profile, model, and model options as your defaults.
+        SaveThreadAsDefaults,
         /// Scroll the output by one page up.
         ScrollOutputPageUp,
         /// Scroll the output by one page down.
@@ -408,7 +414,7 @@ actions!(
         ScrollOutputToNextMessage,
         /// Toggles in-thread search over the current agent thread's contents.
         ToggleSearch,
-        /// Import agent threads from other Orion Studio release channels (e.g. Preview, Nightly).
+        /// Import agent threads from other Zed release channels (e.g. Preview, Nightly).
         ImportThreadsFromOtherChannels,
         /// Starts a new terminal thread.
         NewTerminalThread,
@@ -517,7 +523,11 @@ where
 #[action(namespace = agent)]
 #[serde(deny_unknown_fields)]
 pub struct NewNativeAgentThreadFromSummary {
+<<<<<<< HEAD
     from_session_id: acp_v1::SessionId,
+=======
+    from_session_id: acp_v2::SessionId,
+>>>>>>> release/v1.17.2
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
@@ -538,7 +548,7 @@ pub enum Agent {
 
 impl From<AgentId> for Agent {
     fn from(id: AgentId) -> Self {
-        if agent::is_native_agent_id(id.as_ref()) {
+        if id.as_ref() == agent::ORION_AGENT_ID.as_ref() {
             return Self::NativeAgent;
         }
         #[cfg(any(test, feature = "test-support"))]
@@ -565,7 +575,7 @@ impl Agent {
 
     pub fn label(&self) -> SharedString {
         match self {
-            Self::NativeAgent => "Orion Agent".into(),
+            Self::NativeAgent => "Zed Agent".into(),
             Self::Custom { id, .. } => id.0.clone(),
             #[cfg(any(test, feature = "test-support"))]
             Self::Stub => "Stub Agent".into(),
@@ -600,7 +610,11 @@ impl Agent {
 /// Content to initialize new external agent with.
 pub enum AgentInitialContent {
     ThreadSummary {
+<<<<<<< HEAD
         session_id: acp_v1::SessionId,
+=======
+        session_id: acp_v2::SessionId,
+>>>>>>> release/v1.17.2
         title: Option<SharedString>,
     },
     ContentBlock {
@@ -625,6 +639,7 @@ pub struct ManageProfiles {
     pub customize_tools: Option<AgentProfileId>,
 }
 
+<<<<<<< HEAD
 impl ManageProfiles {
     pub fn customize_tools(profile_id: AgentProfileId) -> Self {
         Self {
@@ -648,6 +663,8 @@ impl ModelUsageContext {
     }
 }
 
+=======
+>>>>>>> release/v1.17.2
 pub(crate) fn humanize_token_count(count: u64) -> String {
     match count {
         0..=999 => count.to_string(),
@@ -715,8 +732,6 @@ pub fn init(
         init_language_model_settings(cx);
     }
     agent_panel::init(cx);
-    ai_native_conversation_item::init(cx);
-    task_environment::init(cx);
     context_server_configuration::init(language_registry, fs.clone(), cx);
     thread_metadata_store::init(cx);
     terminal_thread_metadata_store::init(cx);
@@ -924,7 +939,6 @@ fn update_command_palette_filter(cx: &mut App) {
             filter.hide_namespace("agents");
             filter.hide_namespace("assistant");
             filter.hide_namespace("copilot");
-            // Retain the legacy namespace because existing keymaps address it directly.
             filter.hide_namespace("zed_predict_onboarding");
             filter.hide_namespace("edit_prediction");
 
@@ -963,7 +977,7 @@ fn update_command_palette_filter(cx: &mut App) {
                 }
             }
 
-            filter.show_namespace("orion_predict_onboarding");
+            filter.show_namespace("zed_predict_onboarding");
             filter.show_action_types(&[TypeId::of::<zed_actions::OpenOrionPredictOnboarding>()]);
 
             filter.show_namespace("multi_workspace");
@@ -1062,6 +1076,136 @@ mod tests {
     };
 
     #[gpui::test]
+    fn test_removed_saved_hosted_default_and_background_model_recovery(cx: &mut TestAppContext) {
+        use language_model::{
+            LanguageModelProvider, LanguageModelProviderName,
+            fake_provider::FakeLanguageModelProvider,
+        };
+
+        let hosted = Arc::new(FakeLanguageModelProvider::new(
+            language_model::ZED_CLOUD_PROVIDER_ID,
+            language_model::ORION_CLOUD_PROVIDER_NAME,
+        ));
+        let claude = hosted.update_model("fake", |model| {
+            model.id = LanguageModelId("claude-opus-4-6".into());
+            model.name = "Claude Opus 4.6".to_string().into();
+        });
+        let personal = Arc::new(FakeLanguageModelProvider::new(
+            LanguageModelProviderId("personal".into()),
+            LanguageModelProviderName("Personal API key".into()),
+        ));
+        let personal_model = personal.model("personal-model");
+        let selection = |provider: &str, model: &str| LanguageModelSelection {
+            provider: provider.to_string().into(),
+            model: model.to_string(),
+            enable_thinking: false,
+            effort: None,
+            speed: None,
+        };
+        cx.update(|cx| {
+            let store = SettingsStore::test(cx);
+            cx.set_global(store);
+            AgentSettings::register(cx);
+            language_model::init(cx);
+            LanguageModelRegistry::global(cx).update(cx, |registry, cx| {
+                registry.register_provider(hosted.clone(), cx);
+                registry.register_provider(personal.clone(), cx);
+            });
+            cx.update_global::<SettingsStore, _>(|store, cx| {
+                store.update_user_settings(cx, |settings| {
+                    let agent = settings.agent.get_or_insert_default();
+                    agent.default_model = Some(selection("zed.dev", "claude-opus-4-6"));
+                });
+            });
+            init_language_model_settings(cx);
+            let registry = LanguageModelRegistry::read_global(cx);
+            assert_eq!(registry.default_model().unwrap().id(), claude.id());
+            assert_eq!(registry.default_fast_model(cx).unwrap().id(), claude.id());
+            assert_eq!(registry.commit_message_model(cx).unwrap().id(), claude.id());
+        });
+        cx.run_until_parked();
+
+        let luna_only = Arc::new(FakeLanguageModelProvider::new(
+            language_model::ZED_CLOUD_PROVIDER_ID,
+            language_model::ORION_CLOUD_PROVIDER_NAME,
+        ));
+        let luna = luna_only.update_model("fake", |model| {
+            model.id = LanguageModelId("gpt-6-luna".into());
+            model.name = "GPT-6 Luna".to_string().into();
+        });
+        cx.update(|cx| {
+            LanguageModelRegistry::global(cx).update(cx, |registry, cx| {
+                registry.register_provider(luna_only.clone(), cx);
+            });
+        });
+        cx.run_until_parked();
+        cx.read(|cx| {
+            let registry = LanguageModelRegistry::read_global(cx);
+            assert!(luna_only.default_fast_model(cx).is_some());
+            assert!(registry.default_model().is_none());
+            assert!(registry.default_fast_model(cx).is_none());
+            assert!(registry.commit_message_model(cx).is_none());
+            assert!(registry.thread_summary_model(cx).is_none());
+            assert!(registry.inline_assistant_model().is_none());
+            assert_eq!(
+                AgentSettings::get_global(cx)
+                    .default_model
+                    .as_ref()
+                    .unwrap()
+                    .model,
+                "claude-opus-4-6",
+                "catalog updates must not rewrite saved preferences"
+            );
+            assert!(registry.provider_for_model(&personal_model).is_ok());
+        });
+
+        // Explicitly changing the saved default restores background selection.
+        cx.update(|cx| {
+            cx.update_global::<SettingsStore, _>(|store, cx| {
+                store.update_user_settings(cx, |settings| {
+                    let agent = settings.agent.get_or_insert_default();
+                    agent.default_model = Some(selection("zed.dev", "gpt-6-luna"));
+                    agent.commit_message_model = Some(selection("zed.dev", "claude-opus-4-6"));
+                });
+            });
+        });
+        cx.run_until_parked();
+        cx.read(|cx| {
+            let registry = LanguageModelRegistry::read_global(cx);
+            assert_eq!(registry.default_model().unwrap().id(), luna.id());
+            assert_eq!(registry.default_fast_model(cx).unwrap().id(), luna.id());
+            assert_eq!(registry.commit_message_model(cx).unwrap().id(), luna.id());
+            assert_eq!(registry.thread_summary_model(cx).unwrap().id(), luna.id());
+        });
+
+        // A personal default and explicit background override remain independent.
+        cx.update(|cx| {
+            cx.update_global::<SettingsStore, _>(|store, cx| {
+                store.update_user_settings(cx, |settings| {
+                    let agent = settings.agent.get_or_insert_default();
+                    agent.default_model = Some(selection("personal", "personal-model"));
+                    agent.commit_message_model = Some(selection("personal", "personal-model"));
+                });
+            });
+            LanguageModelRegistry::global(cx).update(cx, |registry, cx| {
+                registry.register_provider(luna_only, cx);
+            });
+        });
+        cx.run_until_parked();
+        cx.read(|cx| {
+            let registry = LanguageModelRegistry::read_global(cx);
+            assert_eq!(
+                registry.default_model().unwrap().provider_id(),
+                personal.id()
+            );
+            assert_eq!(
+                registry.commit_message_model(cx).unwrap().provider_id(),
+                personal.id()
+            );
+        });
+    }
+
+    #[gpui::test]
     fn test_agent_command_palette_visibility(cx: &mut TestAppContext) {
         // Init settings
         cx.update(|cx| {
@@ -1114,6 +1258,10 @@ mod tests {
             sandbox_permissions: Default::default(),
             show_turn_stats: false,
             show_merge_conflict_indicator: true,
+<<<<<<< HEAD
+=======
+            auto_generate_thread_titles: true,
+>>>>>>> release/v1.17.2
             max_idle_retained_threads: 5,
             threads_sidebar: agent_settings::ThreadsSidebarSettings {
                 auto_open: true,
@@ -1121,6 +1269,7 @@ mod tests {
                 position: settings::SidebarDockPosition::Left,
             },
             thinking_display: Default::default(),
+            terminal_output_limit_bytes: agent_settings::DEFAULT_TERMINAL_OUTPUT_LIMIT_BYTES,
         };
 
         cx.update(|cx| {
@@ -1371,15 +1520,6 @@ mod tests {
                 id: "my-agent".into(),
             },
         );
-    }
-
-    #[test]
-    fn test_native_agent_identity_writes_orion_and_reads_legacy_zed_id() {
-        assert_eq!(
-            Agent::from(agent::LEGACY_ZED_AGENT_ID.clone()),
-            Agent::NativeAgent
-        );
-        assert_eq!(Agent::NativeAgent.id(), agent::ORION_AGENT_ID.clone());
     }
 
     #[test]

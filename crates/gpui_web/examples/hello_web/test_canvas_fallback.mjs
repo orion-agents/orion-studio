@@ -111,7 +111,11 @@ try {
     }
     assert.ok(await evaluate('!!document.querySelector("textarea")'), "Input example did not launch");
     await evaluate(`(async () => {
+<<<<<<< HEAD
         const tests = await import("/font_fallback_test.js");
+=======
+        const tests = await import("/font-fallback-test.js");
+>>>>>>> release/v1.17.2
         await tests.default();
         tests.test_missing_glyph_notifications();
     })()`);

@@ -8,7 +8,11 @@ use settings::Settings;
 use std::rc::Rc;
 use theme_settings::ThemeSettings;
 use ui::{DynamicSpacing, prelude::*};
+<<<<<<< HEAD
 use workspace::{ModalView, Workspace};
+=======
+use workspace::Workspace;
+>>>>>>> release/v1.17.2
 
 use crate::{
     bindings_for_which_key, map_pending_keystrokes,
@@ -53,10 +57,6 @@ impl WhichKeyModal {
         };
         this.update_pending_keys(window, cx);
         this
-    }
-
-    pub fn dismiss(&self, cx: &mut Context<Self>) {
-        cx.emit(DismissEvent)
     }
 
     fn update_pending_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -130,9 +130,12 @@ impl Focusable for WhichKeyModal {
         self.focus_handle.clone()
     }
 }
+<<<<<<< HEAD
 
 impl ModalView for WhichKeyModal {
     fn render_bare(&self) -> bool {
         true
     }
 }
+=======
+>>>>>>> release/v1.17.2

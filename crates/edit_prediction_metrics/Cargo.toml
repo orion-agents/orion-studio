@@ -11,6 +11,13 @@ workspace = true
 [lib]
 path = "src/edit_prediction_metrics.rs"
 doctest = false
+<<<<<<< HEAD
+=======
+
+[[bin]]
+name = "edit-prediction-metrics"
+path = "src/main.rs"
+>>>>>>> release/v1.17.2
 
 [features]
 tree-sitter = ["dep:tree-sitter"]

@@ -3,8 +3,13 @@ use std::cell::RefCell;
 
 use gpui::prelude::*;
 use gpui::{
+<<<<<<< HEAD
     App, ApplicationHandle, Bounds, Context, ElementId, SharedString, Task, Window, WindowBounds,
     WindowOptions, div, px, rgb, size,
+=======
+    App, ApplicationHandle, Bounds, Context, ElementId, SharedString, Task, TaskExt as _, Window,
+    WindowBounds, WindowOptions, div, px, rgb, size,
+>>>>>>> release/v1.17.2
 };
 
 // ---------------------------------------------------------------------------
@@ -456,7 +461,11 @@ fn main() {
                 },
                 |_, cx| cx.new(HelloWeb::new),
             )
+<<<<<<< HEAD
             .expect("failed to open window");
+=======
+            .detach_and_log_err(cx);
+>>>>>>> release/v1.17.2
             cx.activate(true);
         },
     );

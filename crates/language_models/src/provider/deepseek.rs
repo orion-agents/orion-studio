@@ -14,8 +14,13 @@ use language_model::{
     LanguageModelProvider, LanguageModelProviderId, LanguageModelProviderName,
     LanguageModelProviderState, LanguageModelRequest, LanguageModelToolChoice,
     LanguageModelToolChoiceSupport, LanguageModelToolResultContent, LanguageModelToolUse,
+<<<<<<< HEAD
     MessageContent, ModelRateLimiters, ProviderSettingsView, RateLimiter, Role, StopReason,
     TokenUsage, env_var, unavailable_error,
+=======
+    MessageContent, ModelRateLimiters, PromptCompactionStrategy, ProviderSettingsView, RateLimiter,
+    Role, StopReason, TokenUsage, env_var, unavailable_error,
+>>>>>>> release/v1.17.2
 };
 pub use settings::DeepseekAvailableModel as AvailableModel;
 use settings::{Settings, SettingsStore};
@@ -311,22 +316,38 @@ fn language_model(model: &deepseek::Model) -> LanguageModel {
                     name: "Low".into(),
                     value: "low".into(),
                     is_default: false,
+<<<<<<< HEAD
+=======
+                    supports_disabling_thinking: None,
+>>>>>>> release/v1.17.2
                 },
                 LanguageModelEffortLevel {
                     name: "High".into(),
                     value: "high".into(),
                     is_default: true,
+<<<<<<< HEAD
+=======
+                    supports_disabling_thinking: None,
+>>>>>>> release/v1.17.2
                 },
                 LanguageModelEffortLevel {
                     name: "Max".into(),
                     value: "max".into(),
                     is_default: false,
+<<<<<<< HEAD
+=======
+                    supports_disabling_thinking: None,
+>>>>>>> release/v1.17.2
                 },
             ])
         } else {
             Arc::default()
         },
         tool_choice_support: LanguageModelToolChoiceSupport::ALL,
+<<<<<<< HEAD
+=======
+        prompt_compaction_strategy: PromptCompactionStrategy::PreserveRequestPrefix,
+>>>>>>> release/v1.17.2
         supports_images: model.supports_images(),
         max_output_tokens: model.max_output_tokens(),
         ..LanguageModel::new(
@@ -408,7 +429,7 @@ pub fn into_deepseek(
                     );
                 }
                 MessageContent::Image(_) => {}
-                MessageContent::Compaction(_) => {}
+                MessageContent::Compaction(_) | MessageContent::ReasoningEffort { .. } => {}
                 MessageContent::ToolUse(tool_use) => {
                     let input = tool_use
                         .input

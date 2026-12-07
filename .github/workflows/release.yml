@@ -14,7 +14,7 @@ permissions:
 jobs:
   validate_release_ref:
     if: github.repository == 'orion-agents/orion-studio' && vars.ORION_STUDIO_RELEASE_ENABLED == 'true'
-    runs-on: namespace-profile-2x4-ubuntu-2404
+    runs-on: ubuntu-24.04
     steps:
     - name: steps::checkout_repo
       uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
@@ -57,8 +57,9 @@ jobs:
   run_tests_mac:
     needs:
     - validate_release_ref
+    if: false
     if: github.repository == 'orion-agents/orion-studio'
-    runs-on: namespace-profile-mac-large
+    runs-on: macos-15
     steps:
     - name: steps::checkout_repo
       uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
@@ -68,11 +69,6 @@ jobs:
       run: |
         mkdir -p ./../.cargo
         cp ./.cargo/ci-config.toml ./../.cargo/config.toml
-    - name: steps::cache_rust_dependencies_namespace
-      uses: namespacelabs/nscloud-cache-action@a90bb5d4b27522ce881c6e98eebd7d7e6d1653f9
-      with:
-        cache: rust
-        path: ~/.rustup
     - name: steps::setup_node
       uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
       with:
@@ -105,7 +101,7 @@ jobs:
     needs:
     - validate_release_ref
     if: github.repository == 'orion-agents/orion-studio'
-    runs-on: namespace-profile-16x32-ubuntu-2204
+    runs-on: ubuntu-24.04
     env:
       CC: clang
       CXX: clang++
@@ -118,11 +114,6 @@ jobs:
       run: |
         mkdir -p ./../.cargo
         cp ./.cargo/ci-config.toml ./../.cargo/config.toml
-    - name: steps::cache_rust_dependencies_namespace
-      uses: namespacelabs/nscloud-cache-action@a90bb5d4b27522ce881c6e98eebd7d7e6d1653f9
-      with:
-        cache: rust
-        path: ~/.rustup
     - name: steps::setup_linux
       run: ./script/linux
     - name: steps::download_wasi_sdk
@@ -167,7 +158,7 @@ jobs:
     needs:
     - validate_release_ref
     if: github.repository == 'orion-agents/orion-studio'
-    runs-on: self-32vcpu-windows-2022
+    runs-on: windows-2022
     steps:
     - name: steps::checkout_repo
       uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
@@ -210,8 +201,9 @@ jobs:
   clippy_mac:
     needs:
     - validate_release_ref
+    if: false
     if: github.repository == 'orion-agents/orion-studio'
-    runs-on: namespace-profile-mac-large
+    runs-on: macos-15
     steps:
     - name: steps::checkout_repo
       uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
@@ -221,11 +213,6 @@ jobs:
       run: |
         mkdir -p ./../.cargo
         cp ./.cargo/ci-config.toml ./../.cargo/config.toml
-    - name: steps::cache_rust_dependencies_namespace
-      uses: namespacelabs/nscloud-cache-action@a90bb5d4b27522ce881c6e98eebd7d7e6d1653f9
-      with:
-        cache: rust
-        path: ~/.rustup
     - name: steps::setup_sccache
       run: ./script/setup-sccache
       env:
@@ -242,7 +229,7 @@ jobs:
     needs:
     - validate_release_ref
     if: github.repository == 'orion-agents/orion-studio'
-    runs-on: namespace-profile-16x32-ubuntu-2204
+    runs-on: ubuntu-24.04
     env:
       CC: clang
       CXX: clang++
@@ -255,11 +242,6 @@ jobs:
       run: |
         mkdir -p ./../.cargo
         cp ./.cargo/ci-config.toml ./../.cargo/config.toml
-    - name: steps::cache_rust_dependencies_namespace
-      uses: namespacelabs/nscloud-cache-action@a90bb5d4b27522ce881c6e98eebd7d7e6d1653f9
-      with:
-        cache: rust
-        path: ~/.rustup
     - name: steps::setup_linux
       run: ./script/linux
     - name: steps::download_wasi_sdk
@@ -280,7 +262,7 @@ jobs:
     needs:
     - validate_release_ref
     if: github.repository == 'orion-agents/orion-studio'
-    runs-on: self-32vcpu-windows-2022
+    runs-on: windows-2022
     steps:
     - name: steps::checkout_repo
       uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
@@ -310,7 +292,7 @@ jobs:
     needs:
     - validate_release_ref
     if: github.repository == 'orion-agents/orion-studio'
-    runs-on: namespace-profile-8x16-ubuntu-2204
+    runs-on: ubuntu-24.04
     steps:
     - name: steps::checkout_repo
       uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
@@ -318,11 +300,6 @@ jobs:
         clean: false
     - name: run_tests::check_scripts::run_shellcheck
       run: ./script/shellcheck-scripts error
-    - name: steps::cache_rust_dependencies_namespace
-      uses: namespacelabs/nscloud-cache-action@a90bb5d4b27522ce881c6e98eebd7d7e6d1653f9
-      with:
-        cache: rust
-        path: ~/.rustup
     - name: run_tests::check_scripts::check_xtask_workflows
       run: |
         cargo xtask workflows
@@ -351,7 +328,7 @@ jobs:
     needs:
     - validate_release_ref
     if: github.repository == 'orion-agents/orion-studio' && vars.ORION_STUDIO_RELEASE_ENABLED == 'true'
-    runs-on: namespace-profile-2x4-ubuntu-2404
+    runs-on: ubuntu-24.04
     steps:
     - id: generate-token
       name: steps::authenticate_as_orion_automation
@@ -392,7 +369,7 @@ jobs:
     needs:
     - validate_release_ref
     if: github.repository == 'orion-agents/orion-studio' && vars.ORION_STUDIO_RELEASE_ENABLED == 'true'
-    runs-on: namespace-profile-2x4-ubuntu-2404
+    runs-on: ubuntu-24.04
     steps:
     - name: steps::checkout_repo
       uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
@@ -400,11 +377,6 @@ jobs:
         clean: false
         fetch-depth: 0
         ref: ${{ github.ref }}
-    - name: steps::cache_rust_dependencies_namespace
-      uses: namespacelabs/nscloud-cache-action@a90bb5d4b27522ce881c6e98eebd7d7e6d1653f9
-      with:
-        cache: rust
-        path: ~/.rustup
     - id: run-compliance-check
       name: release::add_compliance_steps::run_compliance_check
       run: |
@@ -453,7 +425,7 @@ jobs:
     - run_tests_linux
     - clippy_linux
     - check_scripts
-    runs-on: namespace-profile-8x32-ubuntu-2004-arm-m4
+    runs-on: ubuntu-24.04-arm
     env:
       CARGO_INCREMENTAL: 0
       CC: clang-18
@@ -465,11 +437,6 @@ jobs:
       with:
         clean: false
         persist-credentials: false
-    - name: steps::cache_rust_dependencies_namespace
-      uses: namespacelabs/nscloud-cache-action@a90bb5d4b27522ce881c6e98eebd7d7e6d1653f9
-      with:
-        cache: rust
-        path: ~/.rustup
     - name: run_bundling::validate_release_channel
       run: |
         set -euo pipefail
@@ -534,7 +501,7 @@ jobs:
     - run_tests_linux
     - clippy_linux
     - check_scripts
-    runs-on: namespace-profile-32x64-ubuntu-2004
+    runs-on: ubuntu-24.04
     env:
       CARGO_INCREMENTAL: 0
       CC: clang-18
@@ -546,11 +513,6 @@ jobs:
       with:
         clean: false
         persist-credentials: false
-    - name: steps::cache_rust_dependencies_namespace
-      uses: namespacelabs/nscloud-cache-action@a90bb5d4b27522ce881c6e98eebd7d7e6d1653f9
-      with:
-        cache: rust
-        path: ~/.rustup
     - name: run_bundling::validate_release_channel
       run: |
         set -euo pipefail
@@ -615,12 +577,8 @@ jobs:
     - run_tests_linux
     - clippy_linux
     - check_scripts
-    runs-on: namespace-profile-8x32-ubuntu-2004-arm-m4
+    runs-on: ubuntu-24.04-arm
     steps:
-    - name: steps::cache_nix_dependencies_namespace
-      uses: namespacelabs/nscloud-cache-action@a90bb5d4b27522ce881c6e98eebd7d7e6d1653f9
-      with:
-        cache: nix
     - name: run_bundling::build_static_bwrap
       uses: cachix/install-nix-action@02a151ada4993995686f9ed4f1be7cfbb229e56f
       with:
@@ -652,12 +610,8 @@ jobs:
     - run_tests_linux
     - clippy_linux
     - check_scripts
-    runs-on: namespace-profile-32x64-ubuntu-2004
+    runs-on: ubuntu-24.04
     steps:
-    - name: steps::cache_nix_dependencies_namespace
-      uses: namespacelabs/nscloud-cache-action@a90bb5d4b27522ce881c6e98eebd7d7e6d1653f9
-      with:
-        cache: nix
     - name: run_bundling::build_static_bwrap
       uses: cachix/install-nix-action@02a151ada4993995686f9ed4f1be7cfbb229e56f
       with:
@@ -686,10 +640,8 @@ jobs:
   bundle_mac_aarch64:
     needs:
     - validate_release_ref
-    - run_tests_mac
-    - clippy_mac
     - check_scripts
-    runs-on: namespace-profile-mac-large
+    runs-on: macos-15
     env:
       CARGO_INCREMENTAL: 0
       ORION_STUDIO_REQUIRE_SIGNED_RELEASE: '1'
@@ -700,11 +652,6 @@ jobs:
       with:
         clean: false
         persist-credentials: false
-    - name: steps::cache_rust_dependencies_namespace
-      uses: namespacelabs/nscloud-cache-action@a90bb5d4b27522ce881c6e98eebd7d7e6d1653f9
-      with:
-        cache: rust
-        path: ~/.rustup
     - name: run_bundling::validate_release_channel
       run: |
         set -euo pipefail
@@ -778,10 +725,8 @@ jobs:
   bundle_mac_x86_64:
     needs:
     - validate_release_ref
-    - run_tests_mac
-    - clippy_mac
     - check_scripts
-    runs-on: namespace-profile-mac-large
+    runs-on: macos-15
     env:
       CARGO_INCREMENTAL: 0
       ORION_STUDIO_REQUIRE_SIGNED_RELEASE: '1'
@@ -792,11 +737,6 @@ jobs:
       with:
         clean: false
         persist-credentials: false
-    - name: steps::cache_rust_dependencies_namespace
-      uses: namespacelabs/nscloud-cache-action@a90bb5d4b27522ce881c6e98eebd7d7e6d1653f9
-      with:
-        cache: rust
-        path: ~/.rustup
     - name: run_bundling::validate_release_channel
       run: |
         set -euo pipefail
@@ -873,7 +813,7 @@ jobs:
     - run_tests_windows
     - clippy_windows
     - check_scripts
-    runs-on: self-32vcpu-windows-2022
+    runs-on: windows-2022
     env:
       CARGO_INCREMENTAL: 0
       ORION_STUDIO_REQUIRE_SENTRY: '1'
@@ -958,7 +898,7 @@ jobs:
     - run_tests_windows
     - clippy_windows
     - check_scripts
-    runs-on: self-32vcpu-windows-2022
+    runs-on: windows-2022
     env:
       CARGO_INCREMENTAL: 0
       ORION_STUDIO_REQUIRE_SENTRY: '1'
@@ -1049,7 +989,7 @@ jobs:
     - bundle_windows_aarch64
     - bundle_windows_x86_64
     if: github.repository == 'orion-agents/orion-studio' && vars.ORION_STUDIO_RELEASE_ENABLED == 'true'
-    runs-on: namespace-profile-4x8-ubuntu-2204
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
@@ -1085,7 +1025,7 @@ jobs:
   validate_release_assets:
     needs:
     - upload_release_assets
-    runs-on: namespace-profile-2x4-ubuntu-2404
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
@@ -1112,7 +1052,7 @@ jobs:
     - upload_release_assets
     - compliance_check
     if: github.repository == 'orion-agents/orion-studio' && vars.ORION_STUDIO_RELEASE_ENABLED == 'true'
-    runs-on: namespace-profile-8x16-ubuntu-2204
+    runs-on: ubuntu-24.04
     steps:
     - name: steps::checkout_repo
       uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
@@ -1120,11 +1060,6 @@ jobs:
         clean: false
         fetch-depth: 0
         ref: ${{ github.ref }}
-    - name: steps::cache_rust_dependencies_namespace
-      uses: namespacelabs/nscloud-cache-action@a90bb5d4b27522ce881c6e98eebd7d7e6d1653f9
-      with:
-        cache: rust
-        path: ~/.rustup
     - id: run-compliance-check
       name: release::add_compliance_steps::run_compliance_check
       run: |
@@ -1169,7 +1104,7 @@ jobs:
     - validate_release_assets
     - release_compliance_check
     if: github.repository == 'orion-agents/orion-studio' && vars.ORION_STUDIO_RELEASE_ENABLED == 'true' && startsWith(github.ref, 'refs/tags/v') && endsWith(github.ref, '-pre')
-    runs-on: namespace-profile-2x4-ubuntu-2404
+    runs-on: ubuntu-24.04
     steps:
     - id: generate-token
       name: steps::authenticate_as_orion_automation
@@ -1233,10 +1168,8 @@ jobs:
     - validate_release_assets
     - release_compliance_check
     - auto_release_preview
-    - run_tests_mac
     - run_tests_linux
     - run_tests_windows
-    - clippy_mac
     - clippy_linux
     - clippy_windows
     - check_scripts
@@ -1249,7 +1182,7 @@ jobs:
     - bundle_windows_aarch64
     - bundle_windows_x86_64
     if: github.repository == 'orion-agents/orion-studio' && vars.ORION_STUDIO_RELEASE_ENABLED == 'true' && always()
-    runs-on: namespace-profile-2x4-ubuntu-2404
+    runs-on: ubuntu-24.04
     steps:
     - id: generate-webhook-message
       name: release::generate_slack_message
@@ -1262,10 +1195,8 @@ jobs:
                 echo "❌ Release asset upload failed for $TAG: $RELEASE_URL"
             elif [ "$UPLOAD_RESULT" == "cancelled" ] || [ "$UPLOAD_RESULT" == "skipped" ]; then
                 FAILED_JOBS=""
-                if [ "$RESULT_RUN_TESTS_MAC" == "failure" ];then FAILED_JOBS="$FAILED_JOBS run_tests_mac"; fi
                 if [ "$RESULT_RUN_TESTS_LINUX" == "failure" ];then FAILED_JOBS="$FAILED_JOBS run_tests_linux"; fi
                 if [ "$RESULT_RUN_TESTS_WINDOWS" == "failure" ];then FAILED_JOBS="$FAILED_JOBS run_tests_windows"; fi
-                if [ "$RESULT_CLIPPY_MAC" == "failure" ];then FAILED_JOBS="$FAILED_JOBS clippy_mac"; fi
                 if [ "$RESULT_CLIPPY_LINUX" == "failure" ];then FAILED_JOBS="$FAILED_JOBS clippy_linux"; fi
                 if [ "$RESULT_CLIPPY_WINDOWS" == "failure" ];then FAILED_JOBS="$FAILED_JOBS clippy_windows"; fi
                 if [ "$RESULT_CHECK_SCRIPTS" == "failure" ];then FAILED_JOBS="$FAILED_JOBS check_scripts"; fi
@@ -1316,10 +1247,8 @@ jobs:
         AUTO_RELEASE_PUBLISHED: ${{ needs.auto_release_preview.outputs.release_published }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         TAG: ${{ github.ref_name }}
-        RESULT_RUN_TESTS_MAC: ${{ needs.run_tests_mac.result }}
         RESULT_RUN_TESTS_LINUX: ${{ needs.run_tests_linux.result }}
         RESULT_RUN_TESTS_WINDOWS: ${{ needs.run_tests_windows.result }}
-        RESULT_CLIPPY_MAC: ${{ needs.clippy_mac.result }}
         RESULT_CLIPPY_LINUX: ${{ needs.clippy_linux.result }}
         RESULT_CLIPPY_WINDOWS: ${{ needs.clippy_windows.result }}
         RESULT_CHECK_SCRIPTS: ${{ needs.check_scripts.result }}

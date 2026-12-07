@@ -11,9 +11,12 @@ workspace = true
 [lib]
 path = "src/markdown_preview.rs"
 doctest = false
+<<<<<<< HEAD
 
 [features]
 test-support = []
+=======
+>>>>>>> release/v1.17.2
 
 [dependencies]
 anyhow.workspace = true

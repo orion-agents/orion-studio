@@ -22,8 +22,16 @@ pub use conditional::*;
 mod conditional {
     use super::*;
     use crate::{AnyElement, App, Context, Empty, IntoElement, Render, Window};
+<<<<<<< HEAD
     use collections::{FxHashMap, TypeIdHashMap, hash_map::Entry};
     use std::any::{Any, TypeId};
+=======
+    use gpui_util::collections::{FxHashMap, TypeIdHashMap};
+    use std::{
+        any::{Any, TypeId},
+        collections::hash_map::Entry,
+    };
+>>>>>>> release/v1.17.2
 
     /// `GlobalElementId` qualified by source location of element construction.
     #[derive(Debug, Eq, PartialEq, Hash)]

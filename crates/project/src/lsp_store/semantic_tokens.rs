@@ -27,8 +27,13 @@ use crate::{
         SemanticTokensResponse,
     },
     lsp_store::{
+<<<<<<< HEAD
         LanguageServerState, document_selector_context_for_language, document_selector_matches,
         missing_servers_to_query,
+=======
+        DocumentSelectorPath, LanguageServerState, document_selector_context_for_language,
+        document_selector_matches, missing_servers_to_query,
+>>>>>>> release/v1.17.2
     },
     project_settings::ProjectSettings,
 };
@@ -576,7 +581,15 @@ impl LspStore {
         }
 
         if let Some(initial_capabilities) = self.lsp_server_initial_capabilities.get(&server_id) {
+<<<<<<< HEAD
             let context = self.remote_document_selector_context(server_id, language);
+=======
+            let context = self.remote_document_selector_context(
+                server_id,
+                language,
+                DocumentSelectorPath::Unknown,
+            );
+>>>>>>> release/v1.17.2
             if let Some(registrations) = self
                 .lsp_server_text_document_registrations
                 .get(&server_id)

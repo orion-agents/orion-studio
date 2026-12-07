@@ -1,5 +1,5 @@
 use anyhow::Context as _;
-use collections::{HashMap, HashSet};
+use collections::HashMap;
 use context_server::ContextServerCommand;
 use dap::adapters::DebugAdapterName;
 use fs::Fs;
@@ -9,10 +9,8 @@ use gpui::{AsyncApp, BorrowAppContext, Context, Entity, EventEmitter, Subscripti
 use lsp::{DEFAULT_LSP_REQUEST_TIMEOUT_SECS, LanguageServerName};
 use paths::{
     EDITORCONFIG_NAME, debug_task_file_name, local_debug_file_relative_path,
-    local_debug_file_relative_path_legacy, local_settings_file_relative_path,
-    local_settings_file_relative_path_legacy, local_tasks_file_relative_path,
-    local_tasks_file_relative_path_legacy, local_vscode_launch_file_relative_path,
-    local_vscode_tasks_file_relative_path, task_file_name,
+    local_settings_file_relative_path, local_tasks_file_relative_path,
+    local_vscode_launch_file_relative_path, local_vscode_tasks_file_relative_path, task_file_name,
 };
 use rpc::{
     AnyProtoClient, TypedEnvelope,
@@ -30,7 +28,7 @@ use settings::{
 };
 use std::{cell::OnceCell, collections::BTreeMap, path::PathBuf, sync::Arc, time::Duration};
 use task::{DebugTaskFile, TaskTemplates, VsCodeDebugTaskFile, VsCodeTaskFile};
-use util::{ResultExt, paths::PathStyle, rel_path::RelPath, serde::default_true};
+use util::{ResultExt, rel_path::RelPath, serde::default_true};
 use worktree::{PathChange, UpdatedEntriesSet, Worktree, WorktreeId};
 
 use crate::{
@@ -459,6 +457,10 @@ impl GoToDiagnosticSeverityFilter {
 
 #[derive(Clone, Debug)]
 pub struct GitSettings {
+    /// How absolute dates are shown across Git views.
+    ///
+    /// Default: locale
+    pub date_format: GitDateFormat,
     /// Whether or not git integration is enabled.
     ///
     /// Default: true
@@ -482,6 +484,8 @@ pub struct GitSettings {
     ///
     /// Default: on
     pub branch_picker: BranchPickerSettings,
+    /// Stash picker configuration.
+    pub stash_picker: StashPickerSettings,
     /// How hunks are displayed visually in the editor.
     ///
     /// Default: staged_hollow
@@ -505,6 +509,21 @@ pub struct GitSettings {
     ///
     /// Default: ../worktrees
     pub worktree_directory: String,
+    /// Settings for automatically fetching the default branch's remote and the current branch's upstream remote.
+    pub auto_fetch: AutoFetchSettings,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AutoFetchSettings {
+    /// Whether to automatically fetch in the background.
+    ///
+    /// Default: false
+    pub enabled: bool,
+    /// How long to wait between automatic fetches, in seconds.
+    /// Only applies when `enabled` is true. (min: 15)
+    ///
+    /// Default: 60
+    pub interval_secs: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -553,6 +572,10 @@ impl From<settings::InlineBlameLocation> for InlineBlameLocation {
 
 #[derive(Clone, Copy, Debug)]
 pub struct InlineBlameSettings {
+    /// Whether dates are shown as relative or absolute.
+    ///
+    /// Default: relative
+    pub date_style: settings::GitDateStyle,
     /// Whether or not to show git blame data inline in
     /// the currently focused line.
     ///
@@ -584,10 +607,58 @@ pub struct InlineBlameSettings {
 
 #[derive(Clone, Copy, Debug)]
 pub struct BlameSettings {
+    /// Whether dates are shown as relative or absolute.
+    ///
+    /// Default: relative
+    pub date_style: settings::GitDateStyle,
     /// Whether to show the avatar of the author of the commit.
     ///
     /// Default: true
     pub show_avatar: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct StashPickerSettings {
+    /// Whether dates are shown as relative or absolute.
+    ///
+    /// Default: relative
+    pub date_style: settings::GitDateStyle,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum GitDateFormat {
+    #[default]
+    Locale,
+    Iso,
+    Custom(Arc<time::format_description::OwnedFormatItem>),
+}
+
+impl GitDateFormat {
+    pub fn parse(format: &str) -> Self {
+        match format {
+            "locale" => Self::Locale,
+            format if format.trim().is_empty() => Self::Locale,
+            "iso" => Self::Iso,
+            format => match time::format_description::parse_strftime_owned(format) {
+                Ok(format) => Self::Custom(Arc::new(format)),
+                Err(error) => {
+                    log::warn!("Invalid git.date_format: {error}");
+                    Self::Locale
+                }
+            },
+        }
+    }
+
+    pub fn format(&self, timestamp: time::OffsetDateTime) -> Option<String> {
+        let result = match self {
+            Self::Locale => return None,
+            Self::Iso => timestamp.format(time::macros::format_description!(
+                "[year]-[month]-[day] [hour]:[minute]"
+            )),
+            Self::Custom(format) => timestamp.format(format.as_ref()),
+        };
+        result.log_err()
+    }
 }
 
 impl GitSettings {
@@ -603,6 +674,11 @@ impl GitSettings {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub struct BranchPickerSettings {
+    #[serde(default)]
+    /// Whether dates are shown as relative or absolute.
+    ///
+    /// Default: relative
+    pub date_style: settings::GitDateStyle,
     /// Whether to show author name as part of the commit information.
     ///
     /// Default: false
@@ -614,6 +690,7 @@ impl Default for BranchPickerSettings {
     fn default() -> Self {
         Self {
             show_author_name: true,
+            date_style: settings::GitDateStyle::Relative,
         }
     }
 }
@@ -687,12 +764,14 @@ impl Settings for ProjectSettings {
             }
         };
         let git_settings = GitSettings {
+            date_format: GitDateFormat::parse(git.date_format.as_deref().unwrap()),
             enabled: git_enabled,
             git_gutter: git.git_gutter.unwrap(),
             gutter_debounce: git.gutter_debounce.unwrap_or_default(),
             inline_blame: {
                 let inline = git.inline_blame.unwrap();
                 InlineBlameSettings {
+                    date_style: inline.date_style.unwrap(),
                     enabled: inline.enabled.unwrap(),
                     delay_ms: inline.delay_ms.unwrap(),
                     location: inline.location.unwrap().into(),
@@ -704,14 +783,19 @@ impl Settings for ProjectSettings {
             blame: {
                 let blame = git.blame.unwrap();
                 BlameSettings {
+                    date_style: blame.date_style.unwrap(),
                     show_avatar: blame.show_avatar.unwrap(),
                 }
             },
             branch_picker: {
                 let branch_picker = git.branch_picker.unwrap();
                 BranchPickerSettings {
+                    date_style: branch_picker.date_style.unwrap(),
                     show_author_name: branch_picker.show_author_name.unwrap(),
                 }
+            },
+            stash_picker: StashPickerSettings {
+                date_style: git.stash_picker.unwrap().date_style.unwrap(),
             },
             hunk_style: git.hunk_style.unwrap(),
             diff_base: git.diff_base.unwrap_or_default(),
@@ -721,6 +805,13 @@ impl Settings for ProjectSettings {
                 .worktree_directory
                 .clone()
                 .unwrap_or_else(|| DEFAULT_WORKTREE_DIRECTORY.to_string()),
+            auto_fetch: {
+                let auto_fetch = git.auto_fetch.unwrap_or_default();
+                AutoFetchSettings {
+                    enabled: auto_fetch.enabled.unwrap_or(false),
+                    interval_secs: auto_fetch.interval_secs.unwrap_or(60).max(15),
+                }
+            },
         };
         Self {
             context_servers: project
@@ -811,14 +902,6 @@ pub enum SettingsObserverMode {
     Remote { via_collab: bool },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ProjectSettingsSource {
-    Orion,
-    LegacyZed,
-}
-
-type LocalConfigReadKey = (WorktreeId, Arc<RelPath>, LocalSettingsKind);
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum SettingsObserverEvent {
     LocalSettingsUpdated(Result<PathBuf, InvalidSettingsError>),
@@ -836,10 +919,10 @@ pub struct SettingsObserver {
     worktree_store: Entity<WorktreeStore>,
     project_id: u64,
     task_store: Entity<TaskStore>,
-    pending_local_settings:
-        HashMap<PathTrust, BTreeMap<(WorktreeId, Arc<RelPath>), Option<String>>>,
-    active_project_settings_sources: HashMap<(WorktreeId, Arc<RelPath>), ProjectSettingsSource>,
-    local_config_read_generations: HashMap<LocalConfigReadKey, u64>,
+    pending_local_settings: HashMap<
+        PathTrust,
+        BTreeMap<(WorktreeId, Arc<RelPath>), HashMap<LocalSettingsKind, Option<String>>>,
+    >,
     _trusted_worktrees_watcher: Option<Subscription>,
     _user_settings_watcher: Option<Subscription>,
     _editorconfig_watcher: Option<Subscription>,
@@ -847,9 +930,11 @@ pub struct SettingsObserver {
     _global_debug_config_watcher: Task<()>,
 }
 
-/// Observes canonical `.orion` project configuration and read-only legacy `.zed` fallback files.
-/// Equivalent protobuf messages remain source-agnostic so remote protocol behavior is unchanged.
-/// In SSH mode it also monitors Orion Studio's global configuration and sends the content upstream.
+/// SettingsObserver observers changes to .zed/{settings, task}.json files in local worktrees
+/// (or the equivalent protobuf messages from upstream) and updates local settings
+/// and sends notifications downstream.
+/// In ssh mode it also monitors ~/.config/zed/{settings, task}.json and sends the content
+/// upstream.
 impl SettingsObserver {
     pub fn init(client: &AnyProtoClient) {
         client.add_entity_message_handler(Self::handle_update_worktree_settings);
@@ -880,42 +965,27 @@ impl SettingsObserver {
                                     for ((worktree_id, directory_path), settings_contents) in
                                         pending_local_settings
                                     {
-                                        let path =
-                                            LocalSettingsPath::InWorktree(directory_path.clone());
-                                        let settings_event_path = project_settings_event_path(
-                                            &directory_path,
-                                            settings_observer
-                                                .active_project_settings_sources
-                                                .get(&(worktree_id, directory_path.clone()))
-                                                .copied(),
-                                        );
-                                        apply_local_settings(
-                                            worktree_id,
-                                            path.clone(),
-                                            LocalSettingsKind::Settings,
-                                            &settings_contents,
-                                            Some(settings_event_path),
+                                        let Some(worktree) = settings_observer
+                                            .worktree_store
+                                            .read(cx)
+                                            .worktree_for_id(worktree_id, cx)
+                                        else {
+                                            continue;
+                                        };
+                                        settings_observer.update_settings(
+                                            worktree,
+                                            settings_contents.into_iter().map(|(kind, content)| {
+                                                (
+                                                    LocalSettingsPath::InWorktree(
+                                                        directory_path.clone(),
+                                                    ),
+                                                    kind,
+                                                    content,
+                                                )
+                                            }),
+                                            false,
                                             cx,
                                         );
-                                        if let Some(downstream_client) =
-                                            &settings_observer.downstream_client
-                                        {
-                                            downstream_client
-                                                .send(proto::UpdateWorktreeSettings {
-                                                    project_id: settings_observer.project_id,
-                                                    worktree_id: worktree_id.to_proto(),
-                                                    path: path.to_proto(),
-                                                    content: settings_contents,
-                                                    kind: Some(
-                                                        local_settings_kind_to_proto(
-                                                            LocalSettingsKind::Settings,
-                                                        )
-                                                        .into(),
-                                                    ),
-                                                    outside_worktree: Some(false),
-                                                })
-                                                .log_err();
-                                        }
                                     }
                                 }
                             }
@@ -946,7 +1016,6 @@ impl SettingsObserver {
                                 path.clone(),
                                 LocalSettingsKind::Editorconfig,
                                 content.clone(),
-                                None,
                             )],
                             false,
                             cx,
@@ -963,8 +1032,6 @@ impl SettingsObserver {
             downstream_client: None,
             _trusted_worktrees_watcher,
             pending_local_settings: HashMap::default(),
-            active_project_settings_sources: HashMap::default(),
-            local_config_read_generations: HashMap::default(),
             _user_settings_watcher: None,
             _editorconfig_watcher: Some(_editorconfig_watcher),
             project_id: REMOTE_SERVER_PROJECT_ID,
@@ -1029,8 +1096,6 @@ impl SettingsObserver {
             project_id: REMOTE_SERVER_PROJECT_ID,
             _trusted_worktrees_watcher: None,
             pending_local_settings: HashMap::default(),
-            active_project_settings_sources: HashMap::default(),
-            local_config_read_generations: HashMap::default(),
             _user_settings_watcher: user_settings_watcher,
             _editorconfig_watcher: None,
             _global_task_config_watcher: Self::subscribe_to_global_task_file_changes(
@@ -1135,7 +1200,6 @@ impl SettingsObserver {
                     path,
                     local_settings_kind_from_proto(kind),
                     envelope.payload.content,
-                    None,
                 )],
                 is_via_collab,
                 cx,
@@ -1174,22 +1238,17 @@ impl SettingsObserver {
                 })
                 .detach(),
             WorktreeStoreEvent::WorktreeRemoved(_, worktree_id) => {
-                self.active_project_settings_sources
-                    .retain(|(stored_worktree_id, _), _| stored_worktree_id != worktree_id);
-                self.local_config_read_generations
-                    .retain(|(stored_worktree_id, _, _), _| stored_worktree_id != worktree_id);
-                cx.update_global::<SettingsStore, _>(|store, cx| {
-                    store.clear_local_settings(*worktree_id, cx).log_err();
-                });
+                if cx
+                    .global::<SettingsStore>()
+                    .has_local_settings(*worktree_id, cx)
+                {
+                    cx.update_global::<SettingsStore, _>(|store, cx| {
+                        store.clear_local_settings(*worktree_id, cx).log_err();
+                    });
+                }
             }
             _ => {}
         }
-    }
-
-    fn next_local_config_read_generation(&mut self, key: LocalConfigReadKey) -> u64 {
-        let generation = self.local_config_read_generations.entry(key).or_default();
-        *generation = generation.wrapping_add(1).max(1);
-        *generation
     }
 
     fn update_local_worktree_settings(
@@ -1201,97 +1260,65 @@ impl SettingsObserver {
         let SettingsObserverMode::Local(fs) = &self.mode else {
             return;
         };
-        let fs = Arc::clone(fs);
 
-        enum ConfigReadRequest {
-            ProjectSettings {
-                key: LocalConfigReadKey,
-                generation: u64,
-                scope: Arc<RelPath>,
-                canonical_abs_path: PathBuf,
-                legacy_abs_path: PathBuf,
-            },
-            File {
-                key: LocalConfigReadKey,
-                generation: u64,
-                settings_dir: Arc<RelPath>,
-                kind: LocalSettingsKind,
-                abs_path: PathBuf,
-                removed: bool,
-            },
-        }
-
-        enum LoadedConfig {
-            ProjectSettings {
-                key: LocalConfigReadKey,
-                generation: u64,
-                scope: Arc<RelPath>,
-                source: Option<ProjectSettingsSource>,
-                content: anyhow::Result<Option<String>>,
-            },
-            File {
-                key: LocalConfigReadKey,
-                generation: u64,
-                settings_dir: Arc<RelPath>,
-                kind: LocalSettingsKind,
-                content: Option<anyhow::Result<String>>,
-            },
-        }
-
-        let worktree_id = worktree.read(cx).id();
-        let mut read_requests = Vec::new();
-        let mut affected_project_settings_scopes = HashSet::default();
+        let mut settings_contents = Vec::new();
         for (path, _, change) in changes.iter() {
-            if let Some(scope) = project_settings_scope_for_path(path) {
-                affected_project_settings_scopes.insert(scope);
-                continue;
-            }
-
-            let (settings_dir, kind) = if path.ends_with(local_tasks_file_relative_path()) {
-                let Some(settings_dir) =
-                    config_directory_for_path(path, local_tasks_file_relative_path())
-                else {
-                    continue;
-                };
-                (settings_dir, LocalSettingsKind::Tasks)
-            } else if path.ends_with(local_tasks_file_relative_path_legacy()) {
-                let Some(settings_dir) =
-                    config_directory_for_path(path, local_tasks_file_relative_path_legacy())
-                else {
-                    continue;
-                };
+            let (settings_dir, kind) = if path.ends_with(local_settings_file_relative_path()) {
+                let settings_dir = path
+                    .ancestors()
+                    .nth(local_settings_file_relative_path().components().count())
+                    .unwrap()
+                    .into();
+                (settings_dir, LocalSettingsKind::Settings)
+            } else if path.ends_with(local_tasks_file_relative_path()) {
+                let settings_dir = path
+                    .ancestors()
+                    .nth(
+                        local_tasks_file_relative_path()
+                            .components()
+                            .count()
+                            .saturating_sub(1),
+                    )
+                    .unwrap()
+                    .into();
                 (settings_dir, LocalSettingsKind::Tasks)
             } else if path.ends_with(local_vscode_tasks_file_relative_path()) {
-                let Some(settings_dir) =
-                    config_directory_for_path(path, local_vscode_tasks_file_relative_path())
-                else {
-                    continue;
-                };
+                let settings_dir = path
+                    .ancestors()
+                    .nth(
+                        local_vscode_tasks_file_relative_path()
+                            .components()
+                            .count()
+                            .saturating_sub(1),
+                    )
+                    .unwrap()
+                    .into();
                 (settings_dir, LocalSettingsKind::Tasks)
             } else if path.ends_with(local_debug_file_relative_path()) {
-                let Some(settings_dir) =
-                    config_directory_for_path(path, local_debug_file_relative_path())
-                else {
-                    continue;
-                };
-                (settings_dir, LocalSettingsKind::Debug)
-            } else if path.ends_with(local_debug_file_relative_path_legacy()) {
-                let Some(settings_dir) =
-                    config_directory_for_path(path, local_debug_file_relative_path_legacy())
-                else {
-                    continue;
-                };
+                let settings_dir = path
+                    .ancestors()
+                    .nth(
+                        local_debug_file_relative_path()
+                            .components()
+                            .count()
+                            .saturating_sub(1),
+                    )
+                    .unwrap()
+                    .into();
                 (settings_dir, LocalSettingsKind::Debug)
             } else if path.ends_with(local_vscode_launch_file_relative_path()) {
-                let Some(settings_dir) =
-                    config_directory_for_path(path, local_vscode_launch_file_relative_path())
-                else {
-                    continue;
-                };
+                let settings_dir = path
+                    .ancestors()
+                    .nth(
+                        local_vscode_tasks_file_relative_path()
+                            .components()
+                            .count()
+                            .saturating_sub(1),
+                    )
+                    .unwrap()
+                    .into();
                 (settings_dir, LocalSettingsKind::Debug)
-            } else if RelPath::from_unix_str(EDITORCONFIG_NAME)
-                .is_ok_and(|editorconfig_path| path.ends_with(editorconfig_path))
-            {
+            } else if path.ends_with(RelPath::from_unix_str(EDITORCONFIG_NAME).unwrap()) {
                 let Some(settings_dir) = path.parent().map(Arc::from) else {
                     continue;
                 };
@@ -1317,267 +1344,90 @@ impl SettingsObserver {
                 continue;
             };
 
-            let abs_path = worktree.read(cx).absolutize(path);
-            let key = (worktree_id, settings_dir.clone(), kind);
-            let generation = self.next_local_config_read_generation(key.clone());
-            read_requests.push(ConfigReadRequest::File {
-                key,
-                generation,
-                settings_dir,
-                kind,
-                abs_path,
-                removed: change == &PathChange::Removed,
-            });
-        }
-
-        for scope in affected_project_settings_scopes {
-            let canonical_path = scope.join(local_settings_file_relative_path());
-            let legacy_path = scope.join(local_settings_file_relative_path_legacy());
-            let key = (worktree_id, scope.clone(), LocalSettingsKind::Settings);
-            let generation = self.next_local_config_read_generation(key.clone());
-            read_requests.push(ConfigReadRequest::ProjectSettings {
-                key,
-                generation,
-                scope,
-                canonical_abs_path: worktree.read(cx).absolutize(&canonical_path),
-                legacy_abs_path: worktree.read(cx).absolutize(&legacy_path),
-            });
-        }
-
-        if read_requests.is_empty() {
-            return;
-        }
-
-        let settings_contents = read_requests.into_iter().map(move |request| {
+            let removed = change == &PathChange::Removed;
             let fs = fs.clone();
-            async move {
-                match request {
-                    ConfigReadRequest::ProjectSettings {
-                        key,
-                        generation,
-                        scope,
-                        canonical_abs_path,
-                        legacy_abs_path,
-                    } => {
-                        let mut load_error = None;
-                        for _ in 0..2 {
-                            let preferred_file = if fs.is_file(&canonical_abs_path).await {
-                                Some((
-                                    ProjectSettingsSource::Orion,
-                                    canonical_abs_path.as_path(),
-                                ))
-                            } else if fs.is_file(&legacy_abs_path).await {
-                                Some((
-                                    ProjectSettingsSource::LegacyZed,
-                                    legacy_abs_path.as_path(),
-                                ))
-                            } else {
-                                None
-                            };
-                            let Some((source, abs_path)) = preferred_file else {
-                                return LoadedConfig::ProjectSettings {
-                                    key,
-                                    generation,
-                                    scope,
-                                    source: None,
-                                    content: Ok(None),
-                                };
-                            };
-
-                            match fs.load(abs_path).await.with_context(|| {
-                                format!("loading project settings file {abs_path:?}")
-                            }) {
-                                Ok(content) => {
-                                    return LoadedConfig::ProjectSettings {
-                                        key,
-                                        generation,
-                                        scope,
-                                        source: Some(source),
-                                        content: Ok(Some(content)),
-                                    };
-                                }
-                                Err(error) => load_error = Some(error),
-                            }
-                        }
-
-                        LoadedConfig::ProjectSettings {
-                            key,
-                            generation,
-                            scope,
-                            source: None,
-                            content: Err(load_error.unwrap_or_else(|| {
-                                anyhow::anyhow!("project settings read failed without an error")
-                            })),
-                        }
-                    }
-                    ConfigReadRequest::File {
-                        key,
-                        generation,
-                        settings_dir,
-                        kind,
-                        abs_path,
-                        removed,
-                    } => {
-                        let content = if removed {
-                            None
-                        } else {
-                            Some(async {
+            let abs_path = worktree.read(cx).absolutize(path);
+            settings_contents.push(async move {
+                (
+                    settings_dir,
+                    kind,
+                    if removed {
+                        None
+                    } else {
+                        Some(
+                            async move {
+                                anyhow::ensure!(
+                                    fs.is_file(&abs_path).await,
+                                    "{abs_path:?} is not a file"
+                                );
                                 let content = fs.load(&abs_path).await?;
-                                if abs_path.ends_with(
-                                    local_vscode_tasks_file_relative_path().as_std_path(),
-                                ) {
+                                if abs_path.ends_with(local_vscode_tasks_file_relative_path().as_std_path()) {
                                     let vscode_tasks =
                                         parse_json_with_comments::<VsCodeTaskFile>(&content)
                                             .with_context(|| {
-                                                format!("parsing VS Code tasks, file {abs_path:?}")
+                                                format!("parsing VSCode tasks, file {abs_path:?}")
                                             })?;
-                                    let orion_tasks = TaskTemplates::try_from(vscode_tasks)
+                                    let zed_tasks = TaskTemplates::try_from(vscode_tasks)
                                         .with_context(|| {
                                             format!(
-                                                "converting VS Code tasks into Orion Studio tasks, file {abs_path:?}"
-                                            )
+                                        "converting VSCode tasks into Zed ones, file {abs_path:?}"
+                                    )
                                         })?;
-                                    serde_json::to_string(&orion_tasks).with_context(|| {
+                                    serde_json::to_string(&zed_tasks).with_context(|| {
                                         format!(
-                                            "serializing Orion Studio tasks into JSON, file {abs_path:?}"
+                                            "serializing Zed tasks into JSON, file {abs_path:?}"
                                         )
                                     })
-                                } else if abs_path.ends_with(
-                                    local_vscode_launch_file_relative_path().as_std_path(),
-                                ) {
+                                } else if abs_path.ends_with(local_vscode_launch_file_relative_path().as_std_path()) {
                                     let vscode_tasks =
                                         parse_json_with_comments::<VsCodeDebugTaskFile>(&content)
                                             .with_context(|| {
-                                                format!(
-                                                    "parsing VS Code debug tasks, file {abs_path:?}"
-                                                )
+                                                format!("parsing VSCode debug tasks, file {abs_path:?}")
                                             })?;
-                                    let orion_tasks = DebugTaskFile::try_from(vscode_tasks)
+                                    let zed_tasks = DebugTaskFile::try_from(vscode_tasks)
                                         .with_context(|| {
                                             format!(
-                                                "converting VS Code debug tasks into Orion Studio tasks, file {abs_path:?}"
-                                            )
+                                        "converting VSCode debug tasks into Zed ones, file {abs_path:?}"
+                                    )
                                         })?;
-                                    serde_json::to_string(&orion_tasks).with_context(|| {
+                                    serde_json::to_string(&zed_tasks).with_context(|| {
                                         format!(
-                                            "serializing Orion Studio tasks into JSON, file {abs_path:?}"
+                                            "serializing Zed tasks into JSON, file {abs_path:?}"
                                         )
                                     })
                                 } else {
                                     Ok(content)
                                 }
                             }
-                            .await)
-                        };
+                            .await,
+                        )
+                    },
+                )
+            });
+        }
 
-                        LoadedConfig::File {
-                            key,
-                            generation,
-                            settings_dir,
-                            kind,
-                            content,
-                        }
-                    }
-                }
-            }
-        });
+        if settings_contents.is_empty() {
+            return;
+        }
 
         let worktree = worktree.clone();
         cx.spawn(async move |this, cx| {
-            let settings_contents = futures::future::join_all(settings_contents).await;
+            let settings_contents: Vec<(Arc<RelPath>, _, _)> =
+                futures::future::join_all(settings_contents).await;
             cx.update(|cx| {
                 this.update(cx, |this, cx| {
-                    let worktree_id = worktree.read(cx).id();
-                    let mut updates = Vec::new();
-                    for loaded_config in settings_contents {
-                        match loaded_config {
-                            LoadedConfig::ProjectSettings {
-                                key,
-                                generation,
-                                scope,
-                                source,
-                                content,
-                            } => {
-                                if this.local_config_read_generations.get(&key).copied()
-                                    != Some(generation)
-                                {
-                                    continue;
-                                }
-                                let content = match content {
-                                    Ok(content) => content,
-                                    Err(error) => {
-                                        log::error!("Failed to load project settings: {error:#}");
-                                        continue;
-                                    }
-                                };
-                                let source_key = (worktree_id, scope.clone());
-                                let previous_source = match source {
-                                    Some(source) => this
-                                        .active_project_settings_sources
-                                        .insert(source_key, source),
-                                    None => {
-                                        this.active_project_settings_sources.remove(&source_key)
-                                    }
-                                };
-
-                                if previous_source != source {
-                                    let reported_path = previous_source.or(source).map(|source| {
-                                        project_settings_event_path(&scope, Some(source))
-                                    });
-                                    updates.push((
-                                        LocalSettingsPath::InWorktree(scope.clone()),
-                                        LocalSettingsKind::Settings,
-                                        None,
-                                        reported_path,
-                                    ));
-                                }
-
-                                if let Some(content) = content {
-                                    updates.push((
-                                        LocalSettingsPath::InWorktree(scope),
-                                        LocalSettingsKind::Settings,
-                                        Some(content),
-                                        source.map(|source| {
-                                            project_settings_event_path(&key.1, Some(source))
-                                        }),
-                                    ));
-                                }
-                            }
-                            LoadedConfig::File {
-                                key,
-                                generation,
-                                settings_dir,
+                    this.update_settings(
+                        worktree,
+                        settings_contents.into_iter().map(|(path, kind, content)| {
+                            (
+                                LocalSettingsPath::InWorktree(path),
                                 kind,
-                                content,
-                            } => {
-                                if this.local_config_read_generations.get(&key).copied()
-                                    != Some(generation)
-                                {
-                                    continue;
-                                }
-                                let content = match content {
-                                    Some(Ok(content)) => Some(content),
-                                    Some(Err(error)) => {
-                                        log::error!(
-                                            "Failed to load project configuration: {error:#}"
-                                        );
-                                        continue;
-                                    }
-                                    None => None,
-                                };
-                                updates.push((
-                                    LocalSettingsPath::InWorktree(settings_dir),
-                                    kind,
-                                    content,
-                                    None,
-                                ));
-                            }
-                        }
-                    }
-
-                    if !updates.is_empty() {
-                        this.update_settings(worktree, updates, false, cx);
-                    }
+                                content.and_then(|c| c.log_err()),
+                            )
+                        }),
+                        false,
+                        cx,
+                    )
                 })
             })
         })
@@ -1588,12 +1438,7 @@ impl SettingsObserver {
         &mut self,
         worktree: Entity<Worktree>,
         settings_contents: impl IntoIterator<
-            Item = (
-                LocalSettingsPath,
-                LocalSettingsKind,
-                Option<String>,
-                Option<PathBuf>,
-            ),
+            Item = (LocalSettingsPath, LocalSettingsKind, Option<String>),
         >,
         is_via_collab: bool,
         cx: &mut Context<Self>,
@@ -1606,42 +1451,38 @@ impl SettingsObserver {
         } else {
             OnceCell::new()
         };
-        for (directory_path, kind, file_content, reported_path) in settings_contents {
-            let mut applied = true;
+        for (directory_path, kind, file_content) in settings_contents {
+            if kind != LocalSettingsKind::Editorconfig
+                && !*can_trust_worktree.get_or_init(|| {
+                    if let Some(trusted_worktrees) = TrustedWorktrees::try_get_global(cx) {
+                        trusted_worktrees.update(cx, |trusted_worktrees, cx| {
+                            trusted_worktrees.can_trust(&self.worktree_store, worktree_id, cx)
+                        })
+                    } else {
+                        true
+                    }
+                })
+            {
+                if let LocalSettingsPath::InWorktree(directory) = directory_path {
+                    self.pending_local_settings
+                        .entry(PathTrust::Worktree(worktree_id))
+                        .or_default()
+                        .entry((worktree_id, directory))
+                        .or_default()
+                        .insert(kind, file_content);
+                }
+                continue;
+            }
+
             match (&directory_path, kind) {
                 (LocalSettingsPath::InWorktree(directory), LocalSettingsKind::Settings) => {
-                    if *can_trust_worktree.get_or_init(|| {
-                        if let Some(trusted_worktrees) = TrustedWorktrees::try_get_global(cx) {
-                            trusted_worktrees.update(cx, |trusted_worktrees, cx| {
-                                trusted_worktrees.can_trust(&self.worktree_store, worktree_id, cx)
-                            })
-                        } else {
-                            true
-                        }
-                    }) {
-                        let settings_event_path = reported_path.unwrap_or_else(|| {
-                            project_settings_event_path(
-                                directory,
-                                self.active_project_settings_sources
-                                    .get(&(worktree_id, directory.clone()))
-                                    .copied(),
-                            )
-                        });
-                        apply_local_settings(
-                            worktree_id,
-                            LocalSettingsPath::InWorktree(directory.clone()),
-                            kind,
-                            &file_content,
-                            Some(settings_event_path),
-                            cx,
-                        )
-                    } else {
-                        applied = false;
-                        self.pending_local_settings
-                            .entry(PathTrust::Worktree(worktree_id))
-                            .or_default()
-                            .insert((worktree_id, directory.clone()), file_content.clone());
-                    }
+                    apply_local_settings(
+                        worktree_id,
+                        LocalSettingsPath::InWorktree(directory.clone()),
+                        kind,
+                        &file_content,
+                        cx,
+                    )
                 }
                 (LocalSettingsPath::InWorktree(directory), LocalSettingsKind::Tasks) => {
                     let result = task_store.update(cx, |task_store, cx| {
@@ -1704,14 +1545,7 @@ impl SettingsObserver {
                     }
                 }
                 (directory, LocalSettingsKind::Editorconfig) => {
-                    apply_local_settings(
-                        worktree_id,
-                        directory.clone(),
-                        kind,
-                        &file_content,
-                        None,
-                        cx,
-                    );
+                    apply_local_settings(worktree_id, directory.clone(), kind, &file_content, cx);
                 }
                 (LocalSettingsPath::OutsideWorktree(path), kind) => {
                     log::error!(
@@ -1723,19 +1557,17 @@ impl SettingsObserver {
                 }
             };
 
-            if applied {
-                if let Some(downstream_client) = &self.downstream_client {
-                    downstream_client
-                        .send(proto::UpdateWorktreeSettings {
-                            project_id: self.project_id,
-                            worktree_id: remote_worktree_id.to_proto(),
-                            path: directory_path.to_proto(),
-                            content: file_content.clone(),
-                            kind: Some(local_settings_kind_to_proto(kind).into()),
-                            outside_worktree: Some(directory_path.is_outside_worktree()),
-                        })
-                        .log_err();
-                }
+            if let Some(downstream_client) = &self.downstream_client {
+                downstream_client
+                    .send(proto::UpdateWorktreeSettings {
+                        project_id: self.project_id,
+                        worktree_id: remote_worktree_id.to_proto(),
+                        path: directory_path.to_proto(),
+                        content: file_content.clone(),
+                        kind: Some(local_settings_kind_to_proto(kind).into()),
+                        outside_worktree: Some(directory_path.is_outside_worktree()),
+                    })
+                    .log_err();
             }
         }
     }
@@ -1823,40 +1655,11 @@ impl SettingsObserver {
     }
 }
 
-fn project_settings_scope_for_path(path: &RelPath) -> Option<Arc<RelPath>> {
-    let relative_path = if path.ends_with(local_settings_file_relative_path()) {
-        local_settings_file_relative_path()
-    } else if path.ends_with(local_settings_file_relative_path_legacy()) {
-        local_settings_file_relative_path_legacy()
-    } else {
-        return None;
-    };
-
-    path.ancestors()
-        .nth(relative_path.components().count())
-        .map(Arc::from)
-}
-
-fn config_directory_for_path(path: &RelPath, relative_path: &RelPath) -> Option<Arc<RelPath>> {
-    path.ancestors()
-        .nth(relative_path.components().count().saturating_sub(1))
-        .map(Arc::from)
-}
-
-fn project_settings_event_path(scope: &RelPath, source: Option<ProjectSettingsSource>) -> PathBuf {
-    let relative_path = match source {
-        Some(ProjectSettingsSource::LegacyZed) => local_settings_file_relative_path_legacy(),
-        Some(ProjectSettingsSource::Orion) | None => local_settings_file_relative_path(),
-    };
-    scope.as_std_path().join(relative_path.as_std_path())
-}
-
 fn apply_local_settings(
     worktree_id: WorktreeId,
     path: LocalSettingsPath,
     kind: LocalSettingsKind,
     file_content: &Option<String>,
-    reported_path: Option<PathBuf>,
     cx: &mut Context<'_, SettingsObserver>,
 ) {
     cx.update_global::<SettingsStore, _>(|store, cx| {
@@ -1865,11 +1668,6 @@ fn apply_local_settings(
 
         match result {
             Err(InvalidSettingsError::LocalSettings { path, message }) => {
-                let path = reported_path
-                    .as_deref()
-                    .and_then(|path| RelPath::new(path, PathStyle::local()).ok())
-                    .map(|path| path.as_ref().into_arc())
-                    .unwrap_or(path);
                 log::error!("Failed to set local settings in {path:?}: {message}");
                 cx.emit(SettingsObserverEvent::LocalSettingsUpdated(Err(
                     InvalidSettingsError::LocalSettings { path, message },
@@ -1877,12 +1675,12 @@ fn apply_local_settings(
             }
             Err(e) => log::error!("Failed to set local settings: {e}"),
             Ok(()) => {
-                let settings_path = reported_path.unwrap_or_else(|| match &path {
+                let settings_path = match &path {
                     LocalSettingsPath::InWorktree(rel_path) => rel_path
                         .as_std_path()
                         .join(local_settings_file_relative_path().as_std_path()),
                     LocalSettingsPath::OutsideWorktree(abs_path) => abs_path.to_path_buf(),
-                });
+                };
                 cx.emit(SettingsObserverEvent::LocalSettingsUpdated(Ok(
                     settings_path,
                 )))
@@ -1932,27 +1730,4 @@ impl From<DapSettingsContent> for DapSettings {
 pub enum DapBinary {
     Default,
     Custom(String),
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use util::rel_path::rel_path;
-
-    #[test]
-    fn project_settings_events_report_the_active_source_path() {
-        let scope = rel_path("nested");
-        assert_eq!(
-            project_settings_event_path(scope, Some(ProjectSettingsSource::Orion)),
-            PathBuf::from("nested/.orion/settings.json")
-        );
-        assert_eq!(
-            project_settings_event_path(scope, Some(ProjectSettingsSource::LegacyZed)),
-            PathBuf::from("nested/.zed/settings.json")
-        );
-        assert_eq!(
-            project_settings_event_path(scope, None),
-            PathBuf::from("nested/.orion/settings.json")
-        );
-    }
 }

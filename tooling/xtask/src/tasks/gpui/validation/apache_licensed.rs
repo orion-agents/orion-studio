@@ -19,7 +19,15 @@ impl Rule for ApacheLicensed {
         "workspace crates are Apache-2.0 licensed"
     }
 
+<<<<<<< HEAD
     fn check(&self, plan: &[PublishPlanEntry<'_>]) -> Vec<Violation> {
+=======
+    fn check(
+        &self,
+        plan: &[PublishPlanEntry<'_>],
+        _: &[guppy::graph::PackageMetadata<'_>],
+    ) -> Vec<Violation> {
+>>>>>>> release/v1.17.2
         plan.iter()
             .filter(|entry| entry.package.in_workspace())
             .filter_map(|entry| {

@@ -460,12 +460,20 @@ mod tests {
         ]
     }
 
+<<<<<<< HEAD
     fn binding(keystrokes: &str, action: impl gpui::Action) -> KeyBinding {
+=======
+    fn binding(keystrokes: &'static str, action: impl gpui::Action) -> KeyBinding {
+>>>>>>> release/v1.17.2
         KeyBinding::new(keystrokes, action, Some("PendingKeystrokesIndicatorTest"))
     }
 
     /// Binds each keystroke sequence to the action the test view counts.
+<<<<<<< HEAD
     fn counted_bindings<const N: usize>(keystrokes: [&str; N]) -> [KeyBinding; N] {
+=======
+    fn counted_bindings<const N: usize>(keystrokes: [&'static str; N]) -> [KeyBinding; N] {
+>>>>>>> release/v1.17.2
         keystrokes.map(|keystrokes| binding(keystrokes, zed_actions::dev::OpenKeyContextView))
     }
 
@@ -563,7 +571,11 @@ mod tests {
                 keystrokes: render_state
                     .keystrokes
                     .iter()
+<<<<<<< HEAD
                     .map(|keystroke| keystroke.inner().unparse())
+=======
+                    .map(|keystroke| keystroke.inner().unparse(gpui::OperatingSystem::Mac))
+>>>>>>> release/v1.17.2
                     .collect(),
                 generation: render_state.pending_input_generation,
                 bindings: render_state
@@ -574,7 +586,13 @@ mod tests {
                             binding
                                 .keystrokes
                                 .iter()
+<<<<<<< HEAD
                                 .map(|keystroke| keystroke.inner().unparse())
+=======
+                                .map(|keystroke| {
+                                    keystroke.inner().unparse(gpui::OperatingSystem::Mac)
+                                })
+>>>>>>> release/v1.17.2
                                 .collect(),
                             binding.action_name.to_string(),
                         )
@@ -778,7 +796,11 @@ mod tests {
             assert_eq!(
                 pending_keystrokes
                     .iter()
+<<<<<<< HEAD
                     .map(Keystroke::unparse)
+=======
+                    .map(|keystroke| keystroke.unparse(gpui::OperatingSystem::Mac))
+>>>>>>> release/v1.17.2
                     .collect::<Vec<_>>(),
                 ["j"]
             );
@@ -931,7 +953,11 @@ mod tests {
         assert_eq!(
             window_pending_keystrokes(cx)
                 .iter()
+<<<<<<< HEAD
                 .map(Keystroke::unparse)
+=======
+                .map(|keystroke| keystroke.unparse(gpui::OperatingSystem::Mac))
+>>>>>>> release/v1.17.2
                 .collect::<Vec<_>>(),
             ["ctrl-b"]
         );

@@ -361,11 +361,15 @@ impl TaskEnvironmentPanel {
         let thread = active_agent_thread(&self.workspace, cx)?;
         let thread = thread.read(cx);
         let plan = thread.plan()?;
+<<<<<<< HEAD
         if plan.is_empty() {
+=======
+        if plan.is_empty(cx) {
+>>>>>>> release/v1.17.2
             return None;
         }
         let stats = plan.stats();
-        Some((stats.completed, plan.entries.len()))
+        Some((stats.completed, plan.entries().len()))
     }
 
     /// Subagent sessions this task actually spawned.
@@ -908,7 +912,7 @@ fn sync_task_environment(
 mod tests {
     use super::*;
     use crate::test_support::{init_test as init_agent_ui, open_thread_with_connection};
-    use crate::{AgentDiffPane, AiNativeConversationItem};
+    use crate::{AgentDiffPane, ai_native_conversation_item::AiNativeConversationItem};
     use acp_thread::StubAgentConnection;
     use command_palette_hooks::CommandPaletteFilter;
     use fs::FakeFs;

@@ -3,7 +3,11 @@ name = "extension_suggest"
 version = "0.1.0"
 edition.workspace = true
 publish.workspace = true
+<<<<<<< HEAD
 license = "GPL-3.0-or-later"
+=======
+license = "Apache-2.0"
+>>>>>>> release/v1.17.2
 
 [lints]
 workspace = true

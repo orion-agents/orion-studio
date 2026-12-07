@@ -12,7 +12,15 @@ impl Rule for UniquePublishNames {
         "published crate names are unique"
     }
 
+<<<<<<< HEAD
     fn check(&self, plan: &[PublishPlanEntry<'_>]) -> Vec<Violation> {
+=======
+    fn check(
+        &self,
+        plan: &[PublishPlanEntry<'_>],
+        _: &[guppy::graph::PackageMetadata<'_>],
+    ) -> Vec<Violation> {
+>>>>>>> release/v1.17.2
         duplicate_publish_names(plan.iter().map(|entry| {
             (
                 entry.repository.target_name(entry.package.name()),

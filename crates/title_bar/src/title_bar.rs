@@ -2,7 +2,6 @@ mod application_menu;
 pub mod collab;
 mod onboarding_banner;
 mod plan_chip;
-mod title_bar_settings;
 mod update_version;
 
 use crate::application_menu::{ApplicationMenu, show_menus};
@@ -10,11 +9,19 @@ use crate::plan_chip::PlanChip;
 use agent_settings::{AgentSettings, WindowLayout};
 use arrayvec::ArrayVec;
 use git_ui_core::worktree_picker::WorktreePicker;
+use path::PathStyle;
 pub use platform_title_bar::{
     self, DraggedWindowTab, MergeAllWindows, MoveTabToNewWindow, PlatformTitleBar,
     ShowNextWindowTab, ShowPreviousWindowTab,
 };
+<<<<<<< HEAD
 use project::{linked_worktree_short_name, repo_identity_path, repo_identity_path_if_local};
+=======
+use platform_title_bar::{SystemWindowTabs, TitleBarSettings};
+use project::{
+    WorktreePaths, delta_checkout_short_name, linked_worktree_short_name, repo_identity_path,
+};
+>>>>>>> release/v1.17.2
 
 #[cfg(not(target_os = "macos"))]
 use crate::application_menu::{
@@ -27,24 +34,24 @@ use client::{Client, UserStore, zed_urls};
 use command_palette_hooks::CommandPaletteFilter;
 
 use gpui::{
-    Action, Anchor, AnyElement, App, Context, Element, Entity, Focusable, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Render, StatefulInteractiveElement, Styled,
-    Subscription, TaskExt, WeakEntity, Window, actions, div,
+    Action, Anchor, Animation, AnimationExt, AnyElement, AnyView, App, Context, Element, Entity,
+    Focusable, InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
+    StatefulInteractiveElement, Styled, Subscription, TaskExt, WeakEntity, Window, actions, div,
+    pulsating_between,
 };
 use onboarding_banner::OnboardingBanner;
 use project::{
     Project, git_store::GitStoreEvent, project_settings::ProjectSettings,
     trusted_worktrees::TrustedWorktrees,
 };
-use release_channel::ReleaseChannel;
 use remote::RemoteConnectionOptions;
 use settings::{Settings as _, SettingsStore};
 
 use std::any::TypeId;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 use theme::ActiveTheme;
-use title_bar_settings::TitleBarSettings;
 use ui::{
     Avatar, ButtonLike, ContextMenu, ContextMenuEntry, IconWithIndicator, Indicator, PopoverMenu,
     PopoverMenuHandle, TintColor, Tooltip, prelude::*, utils::platform_title_bar_height,
@@ -52,8 +59,7 @@ use ui::{
 use update_version::UpdateVersion;
 use util::ResultExt;
 use workspace::{
-    AccessibleMode, FocusAiNativeConversation, MultiWorkspace, ReturnToAiNativeTask,
-    ToggleWorktreeSecurity, UseAgenticLayout, UseAiNativeLayout, UseClassicLayout, Workspace,
+    AccessibleMode, MultiWorkspace, ToggleWorktreeSecurity, Workspace,
     notifications::{NotifyResultExt, NotifyTaskExt as _},
 };
 
@@ -80,14 +86,18 @@ fn linked_worktree_name_anchor<'a>(
 actions!(
     collab,
     [
-        /// Toggles the user menu dropdown.
-        ToggleUserMenu,
-        /// Toggles the project menu dropdown.
-        ToggleProjectMenu,
-        /// Switches to a different git branch.
-        SwitchBranch,
         /// A debug action to simulate an update being available to test the update banner UI.
         SimulateUpdateAvailable
+    ]
+);
+
+actions!(
+    workspace,
+    [
+        /// Switches to the classic, editor-focused panel layout.
+        UseClassicLayout,
+        /// Switches to the agentic panel layout.
+        UseAgenticLayout,
     ]
 );
 
@@ -103,9 +113,14 @@ pub fn init(cx: &mut App) {
         let Some(window) = window else {
             return;
         };
-        let multi_workspace = workspace.multi_workspace().cloned();
-        let item = cx.new(|cx| TitleBar::new("title-bar", workspace, multi_workspace, window, cx));
-        workspace.set_titlebar_item(item.into(), window, cx);
+        let window_tabs = cx.new(|_| SystemWindowTabs::new());
+        workspace.set_window_tabs_item(AnyView::from(window_tabs), cx);
+        apply_title_bar_visibility(workspace, window, cx);
+
+        cx.observe_global_in::<SettingsStore>(window, apply_title_bar_visibility)
+            .detach();
+        cx.observe_window_bounds(window, apply_title_bar_visibility)
+            .detach();
 
         workspace.register_action(|_workspace, _: &UseClassicLayout, _window, cx| {
             set_window_layout(WindowLayout::Editor(None), cx);
@@ -114,11 +129,6 @@ pub fn init(cx: &mut App) {
         workspace.register_action(|_workspace, _: &UseAgenticLayout, _window, cx| {
             set_window_layout(WindowLayout::Agent(None), cx);
         });
-
-        // `UseAiNativeLayout` is deliberately not handled here. Its sequence is
-        // not a plain settings write — it also opens the Threads sidebar, binds
-        // the center conversation surface and stands down the dock-hosted Agent
-        // panel — so `agent_ui` registers the handler that owns those steps.
 
         workspace.register_action(|workspace, _: &SimulateUpdateAvailable, _window, cx| {
             if let Some(titlebar) = workspace
@@ -180,6 +190,25 @@ pub fn init(cx: &mut App) {
     .detach();
 }
 
+fn apply_title_bar_visibility(
+    workspace: &mut Workspace,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let visible = TitleBarSettings::is_title_bar_visible(window, cx);
+
+    if !visible {
+        workspace.clear_titlebar_item(window, cx);
+    } else if workspace.titlebar_item().is_none() {
+        let multi_workspace = workspace.multi_workspace().cloned();
+        let item = cx.new(|cx| TitleBar::new("title-bar", workspace, multi_workspace, window, cx));
+        workspace.set_titlebar_item(AnyView::from(item), window, cx);
+    }
+
+    #[cfg(target_os = "macos")]
+    window.set_native_titlebar_visibility(visible);
+}
+
 /// Hides or shows the panel layout actions in the command palette based on
 /// whether AI is currently disabled.
 fn update_layout_action_filter(cx: &mut App) {
@@ -187,10 +216,6 @@ fn update_layout_action_filter(cx: &mut App) {
     let layout_actions = [
         TypeId::of::<UseClassicLayout>(),
         TypeId::of::<UseAgenticLayout>(),
-        TypeId::of::<UseAiNativeLayout>(),
-        // The way back to the task is as AI Native-only as the layout action
-        // itself: without AI there is no center conversation to focus.
-        TypeId::of::<FocusAiNativeConversation>(),
     ];
     CommandPaletteFilter::update_global(cx, |filter, _| {
         if disable_ai {
@@ -248,15 +273,17 @@ impl Render for TitleBar {
         let mut repository = None;
         let mut linked_worktree_name = None;
         if let Some(worktree) = self.effective_active_worktree(cx) {
-            repository = self.get_repository_for_worktree(&worktree, cx);
+            let path_style = worktree.read(cx).path_style();
+            repository = self.get_repository_for_worktree(&worktree, path_style, cx);
             let worktree_abs_path = worktree.read(cx).abs_path();
             project_name = worktree
                 .read(cx)
                 .root_name()
                 .file_name()
-                .map(|name| SharedString::from(name.to_string()));
+                .map(SharedString::from);
             if let Some(repo) = &repository {
                 let repo = repo.read(cx);
+<<<<<<< HEAD
                 let identity = repo_identity_path(&repo.common_dir_abs_path, repo.path_style);
                 let identity_fallback =
                     repo_identity_path_if_local(&repo.common_dir_abs_path, repo.path_style);
@@ -286,14 +313,54 @@ impl Render for TitleBar {
 
                 if let Some(repo_name) = display_name.and_then(|n| n.to_str()) {
                     let visible_worktrees_in_repo = self.visible_worktrees_in_repository(repo, cx);
+=======
+                let worktree_paths = self.project.read(cx).worktree_paths(cx);
+                let delta_checkout =
+                    delta_checkout_identity(&worktree_paths, &worktree_abs_path, path_style);
+                let identity = match &delta_checkout {
+                    Some((source_path, _)) => source_path,
+                    None => repo_identity_path(&repo.common_dir_abs_path, path_style),
+                };
+                linked_worktree_name = delta_checkout
+                    .as_ref()
+                    .map(|(_, worktree_name)| worktree_name.clone())
+                    .or_else(|| {
+                        linked_worktree_short_name(
+                            repo.linked_worktree_anchor_path(),
+                            repo.work_directory_abs_path.as_ref(),
+                            path_style,
+                        )
+                    })
+                    .or_else(|| {
+                        repo.is_linked_worktree()
+                            .then_some(project_name.clone())
+                            .flatten()
+                    });
+
+                let display_name =
+                    if path_style.extension(identity) == Some(std::ffi::OsStr::new("git")) {
+                        path_style.file_stem(identity)
+                    } else {
+                        path_style.file_name(identity)
+                    };
+
+                if let Some(repo_name) = display_name.and_then(|n| n.to_str()) {
+                    let visible_worktrees_in_repo =
+                        self.visible_worktrees_in_repository(repo, path_style, cx);
+>>>>>>> release/v1.17.2
                     let name = if visible_worktrees_in_repo == 1 {
-                        if let Ok(relative) =
-                            worktree_abs_path.strip_prefix(&*repo.work_directory_abs_path)
+                        if let Ok(relative) = path_style
+                            .strip_prefix(&worktree_abs_path, &*repo.work_directory_abs_path)
                         {
                             if relative.as_os_str().is_empty() {
                                 repo_name.to_string()
                             } else {
-                                format!("{}/{}", repo_name, relative.display())
+                                format!(
+                                    "{}{}{}",
+                                    repo_name,
+                                    path_style.primary_separator(),
+                                    relative.display()
+                                )
                             }
                         } else {
                             repo_name.to_string()
@@ -361,9 +428,19 @@ impl Render for TitleBar {
 
         let status = self.client.status();
         let status = &*status.borrow();
-        let hosted_services_available = ReleaseChannel::try_global(cx)
-            .unwrap_or_default()
-            .hosted_services_available();
+        let user = self.user_store.read(cx).current_user();
+        let is_signing_in = user.is_none()
+            && matches!(
+                status,
+                client::Status::Authenticating
+                    | client::Status::Authenticated
+                    | client::Status::Connecting
+            );
+        let is_signed_out_or_auth_error = user.is_none()
+            && matches!(
+                status,
+                client::Status::SignedOut | client::Status::AuthenticationError
+            );
 
         children.push(
             h_flex()
@@ -371,10 +448,28 @@ impl Render for TitleBar {
                 .gap_1()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(self.render_call_controls(window, cx))
-                .when(hosted_services_available, |this| {
-                    this.children(self.render_connection_status(status, cx))
-                })
+                .children(self.render_connection_status(status, cx))
                 .child(self.update_version.clone())
+                .when(
+                    user.is_none()
+                        && is_signed_out_or_auth_error
+                        && TitleBarSettings::get_global(cx).show_sign_in,
+                    |this| this.child(self.render_sign_in_button(cx)),
+                )
+                .when(is_signing_in, |this| {
+                    this.child(
+                        Label::new("Signing in…")
+                            .size(LabelSize::Small)
+                            .color(Color::Muted)
+                            .with_animation(
+                                "signing-in",
+                                Animation::new(Duration::from_secs(2))
+                                    .repeat()
+                                    .with_easing(pulsating_between(0.4, 0.8)),
+                                |label, delta| label.alpha(delta),
+                            ),
+                    )
+                })
                 .when(TitleBarSettings::get_global(cx).show_user_menu, |this| {
                     this.child(self.render_user_menu_button(cx))
                 })
@@ -436,10 +531,7 @@ impl TitleBar {
         let platform_style = PlatformStyle::platform();
         let application_menu = match platform_style {
             PlatformStyle::Mac => {
-                if option_env!("ORION_STUDIO_USE_CROSS_PLATFORM_MENU")
-                    .or(option_env!("ZED_USE_CROSS_PLATFORM_MENU"))
-                    .is_some()
-                {
+                if option_env!("ZED_USE_CROSS_PLATFORM_MENU").is_some() {
                     Some(cx.new(|cx| ApplicationMenu::new(window, cx)))
                 } else {
                     None
@@ -487,7 +579,7 @@ impl TitleBar {
 
         let update_version = cx.new(|cx| UpdateVersion::new(cx));
         let platform_titlebar = cx.new(|cx| {
-            let mut titlebar = PlatformTitleBar::new(id, cx);
+            let mut titlebar = PlatformTitleBar::new(id, cx).without_system_window_tabs();
             if let Some(mw) = multi_workspace.clone() {
                 titlebar = titlebar.with_multi_workspace(mw);
             }
@@ -550,6 +642,7 @@ impl TitleBar {
     fn get_repository_for_worktree(
         &self,
         worktree: &Entity<project::Worktree>,
+        path_style: PathStyle,
         cx: &App,
     ) -> Option<Entity<project::git_store::Repository>> {
         let project = self.project.read(cx);
@@ -561,7 +654,8 @@ impl TitleBar {
             .values()
             .filter(|repo| {
                 let repo_path = &repo.read(cx).work_directory_abs_path;
-                worktree_path == *repo_path || worktree_path.starts_with(repo_path.as_ref())
+                worktree_path == *repo_path
+                    || path_style.starts_with(&worktree_path, repo_path.as_ref())
             })
             .max_by_key(|repo| repo.read(cx).work_directory_abs_path.as_os_str().len())
             .cloned()
@@ -570,6 +664,7 @@ impl TitleBar {
     fn visible_worktrees_in_repository(
         &self,
         repository: &project::git_store::Repository,
+        path_style: PathStyle,
         cx: &App,
     ) -> usize {
         let repo_path = &repository.work_directory_abs_path;
@@ -578,7 +673,8 @@ impl TitleBar {
             .visible_worktrees(cx)
             .filter(|worktree| {
                 let worktree_path = worktree.read(cx).abs_path();
-                worktree_path == *repo_path || worktree_path.starts_with(repo_path.as_ref())
+                worktree_path == *repo_path
+                    || path_style.starts_with(&worktree_path, repo_path.as_ref())
             })
             .count()
     }
@@ -589,21 +685,15 @@ impl TitleBar {
         let options = self.project.read(cx).remote_connection_options(cx)?;
         let host: SharedString = options.display_name().into();
 
-        let (nickname, tooltip_title, icon) = match options {
-            RemoteConnectionOptions::Ssh(options) => (
-                options.nickname.map(|nick| nick.into()),
-                "Remote Project",
-                IconName::Server,
-            ),
-            RemoteConnectionOptions::Wsl(_) => (None, "Remote Project", IconName::Linux),
+        let (tooltip_title, icon) = match options {
+            RemoteConnectionOptions::Ssh(_) => ("Remote Project", IconName::Server),
+            RemoteConnectionOptions::Wsl(_) => ("Remote Project", IconName::Linux),
             RemoteConnectionOptions::Docker(_dev_container_connection) => {
-                (None, "Dev Container", IconName::Box)
+                ("Dev Container", IconName::Box)
             }
             #[cfg(any(test, feature = "test-support"))]
-            RemoteConnectionOptions::Mock(_) => (None, "Mock Remote Project", IconName::Server),
+            RemoteConnectionOptions::Mock(_) => ("Mock Remote Project", IconName::Server),
         };
-
-        let nickname = nickname.unwrap_or_else(|| host.clone());
 
         let (indicator_color, meta) = match self.project.read(cx).remote_connection_state(cx)? {
             remote::ConnectionState::Connecting => (Color::Info, format!("Connecting to: {host}")),
@@ -661,7 +751,7 @@ impl TitleBar {
                                     ))
                                     .into_any_element(),
                                 )
-                                .child(Label::new(nickname).size(LabelSize::Small).truncate()),
+                                .child(Label::new(host).size(LabelSize::Small).truncate()),
                         ),
                     move |_window, cx| {
                         Tooltip::with_meta(
@@ -1142,15 +1232,13 @@ impl TitleBar {
             client::Status::UpgradeRequired => {
                 let auto_updater = auto_update::AutoUpdater::get(cx);
                 let label = match auto_updater.map(|auto_update| auto_update.read(cx).status()) {
-                    Some(AutoUpdateStatus::Updated { .. }) => {
-                        "Please restart Orion Studio to collaborate"
-                    }
+                    Some(AutoUpdateStatus::Updated { .. }) => "Please restart Zed to Collaborate",
                     Some(AutoUpdateStatus::Installing { .. })
                     | Some(AutoUpdateStatus::Downloading { .. })
                     | Some(AutoUpdateStatus::Checking) => "Updating...",
                     Some(AutoUpdateStatus::Idle)
                     | Some(AutoUpdateStatus::Errored { .. })
-                    | None => "Please update Orion Studio to collaborate",
+                    | None => "Please update Zed to Collaborate",
                 };
 
                 Some(
@@ -1194,12 +1282,6 @@ impl TitleBar {
 
     pub fn render_user_menu_button(&mut self, cx: &mut Context<Self>) -> impl Element {
         let show_update_button = self.update_version.read(cx).show_update_in_menu_bar();
-        let hosted_services_available = ReleaseChannel::try_global(cx)
-            .unwrap_or_default()
-            .hosted_services_available();
-        let extension_registry_available = ReleaseChannel::try_global(cx)
-            .unwrap_or_default()
-            .extension_registry_available();
 
         let user_store = self.user_store.clone();
         let workspace = self.workspace.clone();
@@ -1256,7 +1338,7 @@ impl TitleBar {
             ButtonLike::new("user-menu")
                 .aria_label("User menu")
                 .tab_index(0isize)
-                .child(Icon::new(IconName::Menu).size(IconSize::Small))
+                .child(Icon::new(IconName::ChevronDown).size(IconSize::Small))
         };
 
         PopoverMenu::new("user-menu")
@@ -1272,12 +1354,10 @@ impl TitleBar {
                 let current_layout = AgentSettings::get_layout(cx);
                 let is_editor = matches!(current_layout, WindowLayout::Editor(_));
                 let is_agent = matches!(current_layout, WindowLayout::Agent(_));
-                let is_ai_native = matches!(current_layout, WindowLayout::AiNative(_));
                 let is_custom = matches!(current_layout, WindowLayout::Custom(_));
-                let ai_native_trip = workspace::ai_native_trip_active(cx);
 
                 ContextMenu::build(window, cx, |menu, _, _cx| {
-                    menu.when(hosted_services_available && is_signed_in, |this| {
+                    menu.when(is_signed_in, |this| {
                         let username = username.clone();
                         this.custom_entry(
                             move |_window, _cx| {
@@ -1302,10 +1382,7 @@ impl TitleBar {
                                     .w_full()
                                     .gap_1()
                                     .justify_between()
-                                    .child(
-                                        Label::new("Restart to update Orion Studio")
-                                            .color(Color::Accent),
-                                    )
+                                    .child(Label::new("Restart to update Zed").color(Color::Accent))
                                     .child(
                                         Icon::new(IconName::Download)
                                             .size(IconSize::Small)
@@ -1319,68 +1396,59 @@ impl TitleBar {
                         )
                         .separator()
                     })
-                    .when(
-                        hosted_services_available && !organizations.is_empty(),
-                        |this| {
-                            let mut this = this.header("Organization");
+                    .when(is_signed_in, |this| {
+                        let mut this = this.header("Organization");
 
-                            for (organization, plan) in &organizations {
-                                let organization = organization.clone();
-                                let plan = *plan;
+                        for (organization, plan) in &organizations {
+                            let organization = organization.clone();
+                            let plan = *plan;
 
-                                let is_current = current_organization.as_ref().is_some_and(
-                                    |current_organization| {
+                            let is_current =
+                                current_organization
+                                    .as_ref()
+                                    .is_some_and(|current_organization| {
                                         current_organization.id == organization.id
-                                    },
-                                );
+                                    });
 
-                                this = this.custom_entry(
-                                    {
-                                        let organization = organization.clone();
-                                        move |_window, _cx| {
-                                            h_flex()
-                                                .w_full()
-                                                .gap_4()
-                                                .justify_between()
-                                                .child(
-                                                    h_flex()
-                                                        .gap_1()
-                                                        .child(Label::new(&organization.name))
-                                                        .when(is_current, |this| {
-                                                            this.child(
-                                                                Icon::new(IconName::Check)
-                                                                    .color(Color::Accent),
-                                                            )
-                                                        }),
-                                                )
-                                                .children(plan.map(|plan| PlanChip::new(plan)))
-                                                .into_any_element()
-                                        }
-                                    },
-                                    {
-                                        let user_store = user_store.clone();
-                                        let organization = organization.clone();
-                                        let workspace = workspace.clone();
-                                        move |window, cx| {
-                                            let task = user_store.update(cx, |user_store, cx| {
-                                                user_store.set_current_organization(
-                                                    organization.clone(),
-                                                    cx,
-                                                )
-                                            });
-                                            task.detach_and_notify_err(
-                                                workspace.clone(),
-                                                window,
-                                                cx,
-                                            );
-                                        }
-                                    },
-                                );
-                            }
+                            this = this.custom_entry(
+                                {
+                                    let organization = organization.clone();
+                                    move |_window, _cx| {
+                                        h_flex()
+                                            .w_full()
+                                            .gap_4()
+                                            .justify_between()
+                                            .child(
+                                                h_flex()
+                                                    .gap_1()
+                                                    .child(Label::new(&organization.name))
+                                                    .when(is_current, |this| {
+                                                        this.child(
+                                                            Icon::new(IconName::Check)
+                                                                .color(Color::Accent),
+                                                        )
+                                                    }),
+                                            )
+                                            .children(plan.map(|plan| PlanChip::new(plan)))
+                                            .into_any_element()
+                                    }
+                                },
+                                {
+                                    let user_store = user_store.clone();
+                                    let workspace = workspace.clone();
+                                    move |window, cx| {
+                                        let task = user_store.update(cx, |user_store, cx| {
+                                            user_store
+                                                .set_current_organization(organization.clone(), cx)
+                                        });
+                                        task.detach_and_notify_err(workspace.clone(), window, cx);
+                                    }
+                                },
+                            );
+                        }
 
-                            this.separator()
-                        },
-                    )
+                        this.separator()
+                    })
                     .action("Settings", zed_actions::OpenSettings.boxed_clone())
                     .action("Keymap", Box::new(zed_actions::OpenKeymap))
                     .action(
@@ -1392,11 +1460,7 @@ impl TitleBar {
                         zed_actions::icon_theme_selector::Toggle::default().boxed_clone(),
                     )
                     .action(
-                        if extension_registry_available {
-                            "Extensions"
-                        } else {
-                            "Local Extensions"
-                        },
+                        "Extensions",
                         zed_actions::Extensions::default().boxed_clone(),
                     )
                     .when(ai_enabled, |menu| {
@@ -1420,15 +1484,6 @@ impl TitleBar {
                                         window.dispatch_action(UseAgenticLayout.boxed_clone(), cx);
                                     },
                                 )
-                                .toggleable_entry(
-                                    "AI Native",
-                                    is_ai_native,
-                                    IconPosition::Start,
-                                    Some(UseAiNativeLayout.boxed_clone()),
-                                    move |window, cx| {
-                                        window.dispatch_action(UseAiNativeLayout.boxed_clone(), cx);
-                                    },
-                                )
                                 .when(is_custom, |menu| {
                                     menu.item(
                                         ContextMenuEntry::new("Custom")
@@ -1436,23 +1491,9 @@ impl TitleBar {
                                             .disabled(true),
                                     )
                                 })
-                                // The way back from a code-workspace trip. Only
-                                // meaningful once the user has left AI Native, so it
-                                // The way back from a code-workspace trip. Only shown
-                                // while a trip is actually in progress: a user who
-                                // switched layouts directly has no task to return to.
-                                .when(
-                                    ai_enabled && !is_ai_native && ai_native_trip,
-                                    |menu| {
-                                        menu.separator().action(
-                                            "Return to task",
-                                            ReturnToAiNativeTask.boxed_clone(),
-                                        )
-                                    },
-                                )
                             })
                     })
-                    .when(hosted_services_available && is_signed_in, |this| {
+                    .when(is_signed_in, |this| {
                         this.separator()
                             .action("Sign Out", client::SignOut.boxed_clone())
                     })
@@ -1463,6 +1504,7 @@ impl TitleBar {
     }
 }
 
+<<<<<<< HEAD
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1509,5 +1551,255 @@ mod tests {
             }),
             Some("plum-warbler".into())
         );
+=======
+fn delta_checkout_identity<'a>(
+    worktree_paths: &'a WorktreePaths,
+    folder_path: &Path,
+    path_style: PathStyle,
+) -> Option<(&'a Path, SharedString)> {
+    let clone = worktree_paths.delta_clone(folder_path)?;
+    let worktree_name = delta_checkout_short_name(clone, folder_path, path_style)?;
+    let (source_path, _) = worktree_paths
+        .ordered_pairs()
+        .find(|(_, folder)| folder.as_path() == folder_path)?;
+    Some((source_path, worktree_name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fs::Fs as _;
+    use gpui::{
+        AnyWindowHandle, Empty, EntityId, SystemWindowTab, SystemWindowTabController,
+        TestAppContext, VisualTestContext,
+    };
+    use platform_title_bar::SidebarWindowControls;
+    use settings::{SidebarSide, TitleBarVisibility};
+
+    #[gpui::test]
+    async fn test_title_bar_visibility(cx: &mut TestAppContext) {
+        let (workspace, cx) = init_test(TitleBarVisibility::Never, cx).await;
+        assert_eq!(chrome(&workspace, cx), Chrome::HIDDEN);
+
+        set_visibility(Some(TitleBarVisibility::Always), cx);
+        assert_eq!(chrome(&workspace, cx), Chrome::SHOWN);
+        let title_bar = title_bar_id(&workspace, cx);
+
+        cx.update_global::<SettingsStore, _>(|store, cx| {
+            store.update_user_settings(cx, |settings| {
+                settings.title_bar.get_or_insert_default().show_menus = Some(true);
+            });
+        });
+        cx.run_until_parked();
+        assert_eq!(title_bar_id(&workspace, cx), title_bar);
+
+        toggle_fullscreen(&workspace, cx);
+        assert_eq!(
+            chrome(&workspace, cx),
+            Chrome {
+                title_bar: true,
+                ..Chrome::HIDDEN
+            }
+        );
+
+        set_visibility(Some(TitleBarVisibility::HideInFullScreen), cx);
+        assert_eq!(chrome(&workspace, cx), Chrome::HIDDEN);
+
+        toggle_fullscreen(&workspace, cx);
+        assert_eq!(chrome(&workspace, cx), Chrome::SHOWN);
+
+        toggle_fullscreen(&workspace, cx);
+        assert_eq!(chrome(&workspace, cx), Chrome::HIDDEN);
+
+        toggle_fullscreen(&workspace, cx);
+        set_visibility(Some(TitleBarVisibility::Never), cx);
+        assert_eq!(chrome(&workspace, cx), Chrome::HIDDEN);
+
+        set_visibility(None, cx);
+        assert_eq!(chrome(&workspace, cx), Chrome::SHOWN);
+    }
+
+    #[gpui::test]
+    async fn test_window_tabs_stay_mounted_without_title_bar(cx: &mut TestAppContext) {
+        let other_window = cx.add_window(|_, _| Empty);
+        let (workspace, cx) = init_test(TitleBarVisibility::Never, cx).await;
+        workspace.update_in(cx, |_, window, cx| {
+            let workspace_window = window.window_handle();
+            SystemWindowTabController::add_tab(
+                cx,
+                workspace_window.window_id(),
+                Vec::from([
+                    SystemWindowTab::new(SharedString::from("workspace"), workspace_window),
+                    SystemWindowTab::new(
+                        SharedString::from("other"),
+                        AnyWindowHandle::from(other_window),
+                    ),
+                ]),
+            );
+            SystemWindowTabController::set_visible(cx, true);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(chrome(&workspace, cx), Chrome::HIDDEN);
+        assert!(window_tabs_mounted(cx));
+
+        set_visibility(Some(TitleBarVisibility::HideInFullScreen), cx);
+        assert_eq!(chrome(&workspace, cx), Chrome::SHOWN);
+        assert!(window_tabs_mounted(cx));
+
+        toggle_fullscreen(&workspace, cx);
+        assert_eq!(chrome(&workspace, cx), Chrome::HIDDEN);
+        assert!(window_tabs_mounted(cx));
+    }
+
+    #[derive(Debug, PartialEq)]
+    struct Chrome {
+        title_bar: bool,
+        left_sidebar: SidebarWindowControls,
+        right_sidebar: SidebarWindowControls,
+    }
+
+    impl Chrome {
+        const SHOWN: Self = Self {
+            title_bar: true,
+            left_sidebar: SidebarWindowControls {
+                traffic_lights: cfg!(target_os = "macos"),
+                left: !cfg!(target_os = "macos"),
+                right: false,
+            },
+            right_sidebar: SidebarWindowControls {
+                traffic_lights: false,
+                left: false,
+                right: !cfg!(target_os = "macos"),
+            },
+        };
+        const HIDDEN: Self = Self {
+            title_bar: false,
+            left_sidebar: NO_WINDOW_CONTROLS,
+            right_sidebar: NO_WINDOW_CONTROLS,
+        };
+    }
+
+    const NO_WINDOW_CONTROLS: SidebarWindowControls = SidebarWindowControls {
+        traffic_lights: false,
+        left: false,
+        right: false,
+    };
+
+    #[gpui::test]
+    async fn test_delta_checkout_identity(cx: &mut TestAppContext) {
+        let (_workspace, cx) = init_test(TitleBarVisibility::Always, cx).await;
+        let fs = fs::FakeFs::new(cx.executor());
+        let source = Path::new(util::path!("/repo"));
+        let clone = Path::new(util::path!("/store/clones/thread-alpha/repo.git"));
+        let checkout = Path::new(util::path!("/store/worktrees/thread-alpha/repo"));
+        let source_objects = source.join(".git").join("objects");
+        for directory in [
+            source_objects.clone(),
+            clone.join("delta"),
+            clone.join("objects").join("info"),
+            checkout.to_path_buf(),
+        ] {
+            fs.create_dir(&directory).await.unwrap();
+        }
+        for (file, content) in [
+            (
+                source.join(".git").join("HEAD"),
+                "ref: refs/heads/main\n".to_string(),
+            ),
+            (clone.join("HEAD"), "ref: refs/heads/feature\n".to_string()),
+            (clone.join("delta").join("copy-baseline"), String::new()),
+            (
+                clone.join("objects").join("info").join("alternates"),
+                format!("{}\n", source_objects.display()),
+            ),
+            (
+                checkout.join(".git"),
+                format!("gitdir: {}\n", clone.display()),
+            ),
+        ] {
+            fs.insert_file(file, content.into_bytes()).await;
+        }
+        let project = Project::test(fs, [source, checkout], cx).await;
+        project
+            .update(cx, |project, cx| project.git_scans_complete(cx))
+            .await;
+
+        let identities = project.read_with(cx, |project, cx| {
+            let worktree_paths = project.worktree_paths(cx);
+            [source, checkout].map(|folder_path| {
+                delta_checkout_identity(&worktree_paths, folder_path, PathStyle::local())
+                    .map(|(source_path, worktree_name)| (source_path.to_path_buf(), worktree_name))
+            })
+        });
+        assert_eq!(
+            identities,
+            [
+                None,
+                Some((source.to_path_buf(), SharedString::from("thread-alpha")))
+            ]
+        );
+    }
+
+    async fn init_test(
+        visibility: TitleBarVisibility,
+        cx: &mut TestAppContext,
+    ) -> (Entity<Workspace>, &mut VisualTestContext) {
+        cx.update(|cx| {
+            let mut settings = SettingsStore::test(cx);
+            settings.update_user_settings(cx, |settings| {
+                settings.title_bar.get_or_insert_default().show = Some(visibility);
+            });
+            cx.set_global(settings);
+            cx.set_global(db::AppDatabase::test_new());
+            theme_settings::init(theme::LoadThemes::JustBase, cx);
+            command_palette_hooks::init(cx);
+        });
+        let project = Project::test(fs::FakeFs::new(cx.executor()), [], cx).await;
+        cx.update(|cx| {
+            let project = project.read(cx);
+            call::init(project.client(), project.user_store(), cx);
+            init(cx);
+        });
+        let (workspace, cx) =
+            cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
+        cx.run_until_parked();
+        (workspace, cx)
+    }
+
+    fn set_visibility(visibility: Option<TitleBarVisibility>, cx: &mut VisualTestContext) {
+        cx.update_global::<SettingsStore, _>(|store, cx| {
+            store.update_user_settings(cx, |settings| {
+                settings.title_bar.get_or_insert_default().show = visibility;
+            });
+        });
+        cx.run_until_parked();
+    }
+
+    fn toggle_fullscreen(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) {
+        workspace.update_in(cx, |_, window, _| window.toggle_fullscreen());
+        cx.run_until_parked();
+    }
+
+    fn chrome(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> Chrome {
+        workspace.update_in(cx, |workspace, window, cx| Chrome {
+            title_bar: workspace.titlebar_item().is_some(),
+            left_sidebar: SidebarWindowControls::new(SidebarSide::Left, window, cx),
+            right_sidebar: SidebarWindowControls::new(SidebarSide::Right, window, cx),
+        })
+    }
+
+    fn title_bar_id(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> Option<EntityId> {
+        workspace.read_with(cx, |workspace, _| {
+            workspace.titlebar_item().map(|item| item.entity_id())
+        })
+    }
+
+    fn window_tabs_mounted(cx: &mut VisualTestContext) -> bool {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        cx.debug_bounds("system-window-tabs")
+            .is_some_and(|bounds| bounds.size.height > px(0.))
+>>>>>>> release/v1.17.2
     }
 }

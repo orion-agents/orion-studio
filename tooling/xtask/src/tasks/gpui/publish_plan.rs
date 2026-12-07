@@ -15,6 +15,10 @@ pub struct GitRepository {
     pub owner: String,
     pub repo: String,
     pub revision: GitSha,
+<<<<<<< HEAD
+=======
+    upstream: Option<String>,
+>>>>>>> release/v1.17.2
 }
 
 impl GitRepository {
@@ -30,9 +34,22 @@ impl GitRepository {
             .trim_matches('/')
             .split_once('/')
             .context("repository URL must contain an owner and repository name")?;
+<<<<<<< HEAD
         let repo = repo.strip_suffix(".git").unwrap_or(repo);
         ensure!(
             !owner.is_empty() && !repo.is_empty() && !repo.contains('/'),
+=======
+        let repo = repo.trim_suffix(".git");
+        ensure!(
+            !owner.is_empty()
+                && owner
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+                && !matches!(repo, "" | "." | "..")
+                && repo
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.')),
+>>>>>>> release/v1.17.2
             "expected an owner/repo path, got {repository}"
         );
         let revision = revision
@@ -41,14 +58,31 @@ impl GitRepository {
             .with_context(|| format!("invalid resolved revision for {repository}"))?;
 
         Ok(Self {
+<<<<<<< HEAD
             owner: owner.to_owned(),
             repo: repo.to_owned(),
             revision,
+=======
+            owner: owner.to_ascii_lowercase(),
+            repo: repo.to_ascii_lowercase(),
+            revision,
+            upstream: None,
+>>>>>>> release/v1.17.2
         })
     }
 }
 
 impl Repository {
+<<<<<<< HEAD
+=======
+    pub(super) fn upstream(&self) -> Option<&str> {
+        match self {
+            Self::Workspace => None,
+            Self::Git(repository) => repository.upstream.as_deref(),
+        }
+    }
+
+>>>>>>> release/v1.17.2
     pub fn fork(repository: &str, revision: &str) -> Result<Self> {
         Ok(Self::Git(GitRepository::new(repository, revision)?))
     }
@@ -93,10 +127,14 @@ impl Repository {
     }
 
     pub fn display<'a>(&'a self, args: &'a GpuiArgs) -> impl fmt::Display + 'a {
+<<<<<<< HEAD
         let revision = match self {
             Self::Workspace => &args.sha,
             Self::Git(repository) => &repository.revision,
         };
+=======
+        let revision = self.revision(&args.sha);
+>>>>>>> release/v1.17.2
         fmt::from_fn(move |formatter| {
             write!(
                 formatter,
@@ -106,6 +144,16 @@ impl Repository {
             )
         })
     }
+<<<<<<< HEAD
+=======
+
+    pub fn revision<'a>(&'a self, workspace: &'a GitSha) -> &'a GitSha {
+        match self {
+            Self::Workspace => workspace,
+            Self::Git(repository) => &repository.revision,
+        }
+    }
+>>>>>>> release/v1.17.2
 }
 
 pub struct CratePublishInfo<'a> {
@@ -118,8 +166,28 @@ pub struct PublishPlanEntry<'graph> {
     pub repository: Repository,
 }
 
+<<<<<<< HEAD
 pub fn build_publish_plan(graph: &PackageGraph) -> Result<Vec<PublishPlanEntry<'_>>> {
     let packages = super::crate_graph::gpui_crates(graph)?;
+=======
+#[cfg(test)]
+pub fn build_publish_plan(graph: &PackageGraph) -> Result<Vec<PublishPlanEntry<'_>>> {
+    build_publish_plan_with_forks(graph, &super::forks::Forks::new())
+}
+
+pub(super) fn build_publish_plan_with_forks<'graph>(
+    graph: &'graph PackageGraph,
+    forks: &super::forks::Forks,
+) -> Result<Vec<PublishPlanEntry<'graph>>> {
+    let packages = super::crate_graph::release_dependencies(graph)?.filter(
+        DependencyDirection::Reverse,
+        |package| {
+            package.in_workspace()
+                || super::crate_graph::is_zed_fork(package.source())
+                || matches!(package.source().parse_external(), Some(ExternalSource::Git { repository, .. }) if forks.contains_key(repository))
+        },
+    );
+>>>>>>> release/v1.17.2
     packages
         .packages(DependencyDirection::Reverse)
         .map(|package| {
@@ -131,7 +199,18 @@ pub fn build_publish_plan(graph: &PackageGraph) -> Result<Vec<PublishPlanEntry<'
                 ..
             }) = package.source().parse_external()
             {
+<<<<<<< HEAD
                 Repository::fork(repository, resolved)?
+=======
+                if let Some(destination) = forks.get(repository) {
+                    let mut destination =
+                        GitRepository::new(&format!("https://github.com/{destination}"), resolved)?;
+                    destination.upstream = Some(Repository::fork(repository, resolved)?.name());
+                    Repository::Git(destination)
+                } else {
+                    Repository::fork(repository, resolved)?
+                }
+>>>>>>> release/v1.17.2
             } else {
                 bail!(
                     "unexpected source for GPUI crate {}: {}",
@@ -221,6 +300,12 @@ mod tests {
         for revision in [REVISION, WORKSPACE_REVISION] {
             let args = GpuiArgs {
                 sha: revision.parse().map_err(anyhow::Error::msg)?,
+<<<<<<< HEAD
+=======
+                update_registry: false,
+                bump: super::super::ReleaseBump::Patch,
+                workflow_output: None,
+>>>>>>> release/v1.17.2
             };
             assert_eq!(
                 package.repository.display(&args).to_string(),
@@ -234,6 +319,12 @@ mod tests {
     fn git_repositories_have_checkout_coordinates() -> Result<()> {
         let args = GpuiArgs {
             sha: WORKSPACE_REVISION.parse().map_err(anyhow::Error::msg)?,
+<<<<<<< HEAD
+=======
+            update_registry: false,
+            bump: super::super::ReleaseBump::Patch,
+            workflow_output: None,
+>>>>>>> release/v1.17.2
         };
         for url in [
             "https://github.com/zed-industries/fork",

@@ -1,9 +1,18 @@
+<<<<<<< HEAD
 use std::{cell::Cell, fmt, rc::Rc, time::Duration};
 
 use gpui::{
     BenchAppContext, Bounds, Context, InteractiveElement as _, IntoElement, ParentElement as _,
     Pixels, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
     prelude::FluentBuilder as _, px, rgb, size,
+=======
+use std::{fmt, time::Duration};
+
+use gpui::{
+    BenchAppContext, Context, InteractiveElement as _, IntoElement, ParentElement as _, Render,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
+    prelude::FluentBuilder as _, px, rgb,
+>>>>>>> release/v1.17.2
 };
 
 const COLUMN_COUNT: usize = 100;
@@ -11,6 +20,7 @@ const NODE_SIZE: f32 = 6.0;
 const ROW_HEIGHT: f32 = 24.0;
 const PANEL_WIDTH: f32 = 320.0;
 
+<<<<<<< HEAD
 #[derive(Default)]
 struct RenderWork {
     rendered_frames: Cell<usize>,
@@ -28,6 +38,8 @@ impl RenderWork {
     }
 }
 
+=======
+>>>>>>> release/v1.17.2
 struct ClosedInspectorInput {
     scale: usize,
     unit: &'static str,
@@ -82,6 +94,7 @@ fn closed_inspector_inputs(
     fps = 120
 )]
 fn bare_grid(input: &ClosedInspectorInput, cx: &mut BenchAppContext) {
+<<<<<<< HEAD
     assert_eq!(input.scale % COLUMN_COUNT, 0);
     measure_closed_inspector(
         input,
@@ -90,6 +103,14 @@ fn bare_grid(input: &ClosedInspectorInput, cx: &mut BenchAppContext) {
             node_count: input.scale,
             alternate: false,
             work,
+=======
+    measure_closed_inspector(
+        input,
+        cx,
+        || BareGrid {
+            node_count: input.scale,
+            alternate: false,
+>>>>>>> release/v1.17.2
         },
         |grid| grid.alternate = !grid.alternate,
     );
@@ -105,7 +126,11 @@ fn panel(input: &ClosedInspectorInput, cx: &mut BenchAppContext) {
     measure_closed_inspector(
         input,
         cx,
+<<<<<<< HEAD
         |work| Panel::new(input.scale, work),
+=======
+        || Panel::new(input.scale),
+>>>>>>> release/v1.17.2
         |panel| panel.selected_row = (panel.selected_row + 1) % panel.labels.len(),
     );
 }
@@ -113,6 +138,7 @@ fn panel(input: &ClosedInspectorInput, cx: &mut BenchAppContext) {
 fn measure_closed_inspector<V: Render + 'static>(
     input: &ClosedInspectorInput,
     cx: &mut BenchAppContext,
+<<<<<<< HEAD
     build_view: impl FnOnce(Rc<RenderWork>) -> V,
     mut update_view: impl FnMut(&mut V),
 ) {
@@ -132,10 +158,28 @@ fn measure_closed_inspector<V: Render + 'static>(
                 #[cfg(feature = "inspector")]
                 window.toggle_inspector(cx);
                 assert_eq!(window.is_inspector_picking(cx), open);
+=======
+    build_view: impl FnOnce() -> V,
+    mut update_view: impl FnMut(&mut V),
+) {
+    assert!(!cfg!(debug_assertions), "use --profile release-fast");
+
+    let mut window = cx.add_empty_window();
+    let view = window.update(|window, cx| window.replace_root(cx, |_, _| build_view()));
+    cx.run_until_idle();
+    // Inputs with open/close cycles or another inspected window exist only with the
+    // `inspector` feature.
+    #[cfg(feature = "inspector")]
+    let _other_window = {
+        for _ in 0..input.open_close_cycles * 2 {
+            window.update(|window, cx| {
+                window.toggle_inspector(cx);
+>>>>>>> release/v1.17.2
                 window.refresh();
             });
             cx.run_until_idle();
         }
+<<<<<<< HEAD
     }
     let mut other_window = input.other_window_inspected.then(|| {
         let mut window = cx.add_empty_window();
@@ -202,19 +246,69 @@ fn measure_closed_inspector<V: Render + 'static>(
             - frames_before.dirty_to_present_histogram.len(),
         updated_frames as u64
     );
+=======
+        // Setup checks, before timing: a toggle that stopped working would otherwise
+        // silently measure a different inspector state than the case name says.
+        assert!(
+            !window.update(|window, cx| window.is_inspector_picking(cx)),
+            "the measured window's inspector must be closed"
+        );
+        // Keep the other window alive, with its inspector open, while this one is measured.
+        let other_window = input.other_window_inspected.then(|| {
+            let mut other_window = cx.add_empty_window();
+            other_window.update(|window, cx| window.toggle_inspector(cx));
+            assert!(
+                other_window.update(|window, cx| window.is_inspector_picking(cx)),
+                "the other window's inspector must be open"
+            );
+            other_window
+        });
+        // Opening the other window activated it, and inactive windows draw at a throttled
+        // rate, so give activation back to the measured window.
+        window.update(|window, _| window.activate_window());
+        cx.run_until_idle();
+        assert!(
+            window.update(|window, _| window.is_window_active()),
+            "the measured window must be active"
+        );
+        other_window
+    };
+    cx.run_until_idle();
+    window.update(|window, _| window.refresh());
+    cx.run_until_idle();
+
+    cx.bench_renderer(view, |view, _, cx| {
+        update_view(view);
+        cx.notify();
+    });
+    if std::env::var("GPUI_BENCH_SCENE_STATS").as_deref() == Ok("1") {
+        window.update(|window, _| {
+            eprintln!(
+                "scene stats inspector/{input}: batches={}",
+                window.rendered_scene().batches().count(),
+            );
+        });
+    }
+>>>>>>> release/v1.17.2
 }
 
 struct BareGrid {
     node_count: usize,
     alternate: bool,
+<<<<<<< HEAD
     work: Rc<RenderWork>,
+=======
+>>>>>>> release/v1.17.2
 }
 
 impl Render for BareGrid {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+<<<<<<< HEAD
         self.work
             .rendered_frames
             .set(self.work.rendered_frames.get() + 1);
+=======
+>>>>>>> release/v1.17.2
         let background = rgb(if self.alternate { 0x334455 } else { 0x445566 });
 
         div()
@@ -223,6 +317,7 @@ impl Render for BareGrid {
             .flex_col()
             .size(px(COLUMN_COUNT as f32 * NODE_SIZE))
             .children((0..self.node_count / COLUMN_COUNT).map(|row_index| {
+<<<<<<< HEAD
                 let work = self.work.clone();
                 div()
                     .on_children_prepainted(move |bounds, _, _| {
@@ -230,6 +325,9 @@ impl Render for BareGrid {
                             bounds.size == size(px(NODE_SIZE), px(NODE_SIZE))
                         });
                     })
+=======
+                div()
+>>>>>>> release/v1.17.2
                     .id(("row", row_index))
                     .flex()
                     .h(px(NODE_SIZE))
@@ -253,11 +351,18 @@ struct Panel {
     labels: Vec<SharedString>,
     counts: Vec<SharedString>,
     selected_row: usize,
+<<<<<<< HEAD
     work: Rc<RenderWork>,
 }
 
 impl Panel {
     fn new(row_count: usize, work: Rc<RenderWork>) -> Self {
+=======
+}
+
+impl Panel {
+    fn new(row_count: usize) -> Self {
+>>>>>>> release/v1.17.2
         Panel {
             labels: (0..row_count)
                 .map(|index| {
@@ -268,13 +373,17 @@ impl Panel {
                 .map(|index| SharedString::from(((index * 7) % 100).to_string()))
                 .collect(),
             selected_row: 0,
+<<<<<<< HEAD
             work,
+=======
+>>>>>>> release/v1.17.2
         }
     }
 }
 
 impl Render for Panel {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+<<<<<<< HEAD
         self.work
             .rendered_frames
             .set(self.work.rendered_frames.get() + 1);
@@ -285,6 +394,11 @@ impl Render for Panel {
             .on_children_prepainted(move |bounds, _, _| {
                 work.record_children(&bounds, |bounds| bounds.size.height == px(ROW_HEIGHT));
             })
+=======
+        let selected_row = self.selected_row;
+
+        div()
+>>>>>>> release/v1.17.2
             .id("panel")
             .flex()
             .flex_col()

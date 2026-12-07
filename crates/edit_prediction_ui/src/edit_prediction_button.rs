@@ -1,7 +1,6 @@
 use anyhow::Result;
 use client::{Client, UserStore, zed_urls};
 use cloud_llm_client::UsageLimit;
-use codestral::{self, CodestralEditPredictionDelegate};
 use copilot::Status;
 use edit_prediction::EditPredictionStore;
 use edit_prediction_types::EditPredictionDelegateHandle;
@@ -52,6 +51,8 @@ actions!(
 
 const COPILOT_SETTINGS_PATH: &str = "/settings/copilot";
 const COPILOT_SETTINGS_URL: &str = concat!("https://github.com", "/settings/copilot");
+const PRIVACY_DOCS: &str = "https://zed.dev/docs/ai/privacy-and-security";
+
 struct CopilotErrorToast;
 
 pub struct EditPredictionButton {
@@ -77,9 +78,7 @@ impl Render for EditPredictionButton {
 
         let language_settings = all_language_settings(None, cx);
 
-        if language_settings.edit_predictions.provider == EditPredictionProvider::Orion
-            && !hosted_orion_edit_predictions_available(cx)
-        {
+        if !language_settings.edit_predictions.button {
             return div().hidden();
         }
 
@@ -357,7 +356,7 @@ impl Render for EditPredictionButton {
                 let language = self.language.clone();
                 let project = self.project.clone();
                 let provider_name: &'static str = match provider {
-                    EditPredictionProvider::Orion => "orion",
+                    EditPredictionProvider::Orion => "zed",
                     _ => "unknown",
                 };
                 let icons = self
@@ -403,7 +402,7 @@ impl Render for EditPredictionButton {
                     };
 
                     return div().child(
-                        IconButton::new("orion-predict-pending-button", ep_icon)
+                        IconButton::new("zed-predict-pending-button", ep_icon)
                             .shape(IconButtonShape::Square)
                             .tab_index(0isize)
                             .aria_label("Edit Predictions")
@@ -417,7 +416,6 @@ impl Render for EditPredictionButton {
                                     "Pending ToS Clicked",
                                     source = "Edit Prediction Status Button"
                                 );
-                                // Keep dispatching the public legacy action used by existing keymaps.
                                 window.dispatch_action(
                                     zed_actions::OpenOrionPredictOnboarding.boxed_clone(),
                                     cx,
@@ -438,6 +436,15 @@ impl Render for EditPredictionButton {
 
                 let show_editor_predictions = self.editor_show_predictions;
                 let user = self.user_store.read(cx).current_user();
+<<<<<<< HEAD
+=======
+                let zed_cloud_has_no_active_subscription =
+                    matches!(provider, EditPredictionProvider::Orion)
+                        && self
+                            .user_store
+                            .read(cx)
+                            .current_organization_has_no_active_subscription();
+>>>>>>> release/v1.17.2
                 let excluded_from_plan = edit_prediction::zed_edit_predictions_excluded_from_plan(
                     self.user_store.read(cx),
                     cx,
@@ -448,6 +455,7 @@ impl Render for EditPredictionButton {
                         |ep_store| ep_store.read(cx).mercury_has_payment_required_error(),
                     );
 
+<<<<<<< HEAD
                 let indicator_color = if missing_token || mercury_has_error {
                     Some(Color::Error)
                 } else if excluded_from_plan {
@@ -455,19 +463,31 @@ impl Render for EditPredictionButton {
                 } else if enabled && (!show_editor_predictions || over_limit) {
                     Some(if over_limit {
                         Color::Error
+=======
+                let indicator_color =
+                    if missing_token || mercury_has_error || zed_cloud_has_no_active_subscription {
+                        Some(Color::Error)
+                    } else if excluded_from_plan {
+                        Some(Color::Muted)
+                    } else if enabled && (!show_editor_predictions || over_limit) {
+                        Some(if over_limit {
+                            Color::Error
+                        } else {
+                            Color::Muted
+                        })
+>>>>>>> release/v1.17.2
                     } else {
-                        Color::Muted
-                    })
-                } else {
-                    None
-                };
+                        None
+                    };
 
-                let orion_cloud_needs_sign_in =
+                let zed_cloud_needs_sign_in =
                     matches!(provider, EditPredictionProvider::Orion) && user.is_none();
-                let provider_unavailable =
-                    missing_token || mercury_has_error || orion_cloud_needs_sign_in;
+                let provider_unavailable = missing_token
+                    || mercury_has_error
+                    || zed_cloud_needs_sign_in
+                    || zed_cloud_has_no_active_subscription;
 
-                let icon_button = IconButton::new("orion-predict-pending-button", ep_icon)
+                let icon_button = IconButton::new("zed-predict-pending-button", ep_icon)
                     .shape(IconButtonShape::Square)
                     .tab_index(0isize)
                     .aria_label("Edit Prediction")
@@ -479,8 +499,13 @@ impl Render for EditPredictionButton {
                         element.tooltip(move |_window, cx| {
                             let description = if !enabled {
                                 "Disabled For This File"
-                            } else if orion_cloud_needs_sign_in {
+                            } else if zed_cloud_needs_sign_in {
                                 "Sign In Or Configure a Provider"
+<<<<<<< HEAD
+=======
+                            } else if zed_cloud_has_no_active_subscription {
+                                "This organization has no active subscription"
+>>>>>>> release/v1.17.2
                             } else if excluded_from_plan {
                                 "Configure a Provider"
                             } else if provider_unavailable || show_editor_predictions {
@@ -569,26 +594,31 @@ impl EditPredictionButton {
             cx.observe(&copilot, |_, _, cx| cx.notify()).detach()
         }
 
-        cx.observe_global::<SettingsStore>(move |_, cx| cx.notify())
-            .detach();
+        cx.observe_global::<SettingsStore>(move |_, cx| {
+            load_provider_credentials(cx);
+            cx.notify();
+        })
+        .detach();
 
         cx.observe_global::<EditPredictionStore>(move |_, cx| cx.notify())
             .detach();
 
+<<<<<<< HEAD
         let mercury_api_token_task = edit_prediction::mercury::load_mercury_api_token(cx);
         let open_ai_compatible_api_token_task =
             edit_prediction::open_ai_compatible::load_open_ai_compatible_api_token(cx);
+=======
+        cx.observe(&user_store, |_, _, cx| cx.notify()).detach();
+>>>>>>> release/v1.17.2
 
-        cx.spawn(async move |this, cx| {
-            _ = futures::join!(mercury_api_token_task, open_ai_compatible_api_token_task);
-            this.update(cx, |_, cx| {
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-
-        CodestralEditPredictionDelegate::ensure_api_key_loaded(cx);
+        load_provider_credentials(cx);
+        for key_state in [
+            edit_prediction::mercury::mercury_api_token(cx),
+            edit_prediction::open_ai_compatible::open_ai_compatible_api_token(cx),
+            codestral::codestral_api_key_state(cx),
+        ] {
+            cx.observe(&key_state, |_, _, cx| cx.notify()).detach();
+        }
 
         Self {
             editor_subscription: None,
@@ -616,10 +646,14 @@ impl EditPredictionButton {
             .read(cx)
             .current_organization_configuration();
 
-        let is_orion_provider_disabled = organization_configuration
+        let is_zed_provider_disabled = organization_configuration
             .is_some_and(|configuration| !configuration.edit_prediction.is_enabled);
         let user_store = self.user_store.read(cx);
+<<<<<<< HEAD
         let is_orion_provider_unavailable = user_store.current_user().is_none()
+=======
+        let is_zed_provider_unavailable = user_store.current_user().is_none()
+>>>>>>> release/v1.17.2
             || edit_prediction::zed_edit_predictions_excluded_from_plan(user_store, cx);
 
         let available_providers = get_available_providers(cx);
@@ -637,24 +671,37 @@ impl EditPredictionButton {
                     continue;
                 };
                 let is_current = provider == current_provider;
+<<<<<<< HEAD
                 let is_disabled_orion_provider =
                     provider == EditPredictionProvider::Orion && is_orion_provider_disabled;
                 // Orion stays selected in settings, but checking it would imply predictions are
                 // working when the user still needs to sign in or upgrade.
                 let is_unavailable_orion_provider =
                     provider == EditPredictionProvider::Orion && is_orion_provider_unavailable;
+=======
+                let is_disabled_zed_provider =
+                    provider == EditPredictionProvider::Orion && is_zed_provider_disabled;
+                // Zed stays selected in settings, but checking it would imply predictions are
+                // working when the user still needs to sign in or upgrade.
+                let is_unavailable_zed_provider =
+                    provider == EditPredictionProvider::Orion && is_zed_provider_unavailable;
+>>>>>>> release/v1.17.2
                 let fs = self.fs.clone();
 
                 menu = menu.item(
                     ContextMenuEntry::new(name)
                         .toggleable(
                             IconPosition::Start,
+<<<<<<< HEAD
                             is_current
                                 && !is_disabled_orion_provider
                                 && !is_unavailable_orion_provider,
+=======
+                            is_current && !is_disabled_zed_provider && !is_unavailable_zed_provider,
+>>>>>>> release/v1.17.2
                         )
-                        .disabled(is_disabled_orion_provider)
-                        .when(is_disabled_orion_provider, |item| {
+                        .disabled(is_disabled_zed_provider)
+                        .when(is_disabled_zed_provider, |item| {
                             item.documentation_aside(DocumentationSide::Left, move |_cx| {
                                 Label::new("Edit predictions are disabled for this organization.")
                                     .into_any_element()
@@ -925,7 +972,7 @@ impl EditPredictionButton {
                                     .child(
                                         Label::new(indoc!{
                                             "Help us improve our open dataset model by sharing data from open source repositories. \
-                                            Orion Studio must detect a license file in your repo for this setting to take effect. \
+                                            Zed must detect a license file in your repo for this setting to take effect. \
                                             Files with sensitive data and secrets are excluded by default."
                                         })
                                     )
@@ -979,7 +1026,7 @@ impl EditPredictionButton {
                 .icon_color(Color::Muted)
                 .documentation_aside(DocumentationSide::Left, |_| {
                     Label::new(indoc!{"
-                        Open your settings to add sensitive paths for which Orion AI will never predict edits."}).into_any_element()
+                        Open your settings to add sensitive paths for which Zed will never predict edits."}).into_any_element()
                 })
                 .handler(move |window, cx| {
                     telemetry::event!(
@@ -1007,10 +1054,7 @@ impl EditPredictionButton {
                         "Edit Prediction Menu Action",
                         action = "view_docs",
                     );
-                    cx.open_url(&release_channel::docs_url(
-                        "ai/privacy-and-security",
-                        cx,
-                    ));
+                    cx.open_url(PRIVACY_DOCS);
                 })
         );
 
@@ -1031,22 +1075,34 @@ impl EditPredictionButton {
         }
 
         if let Some(editor_focus_handle) = self.editor_focus_handle.clone() {
+            let zed_cloud_has_no_active_subscription =
+                all_language_settings(None, cx).edit_predictions.provider
+                    == EditPredictionProvider::Orion
+                    && self
+                        .user_store
+                        .read(cx)
+                        .current_organization_has_no_active_subscription();
             menu = menu
                 .separator()
                 .header("Actions")
-                .entry(
-                    "Predict Edit at Cursor",
-                    Some(Box::new(ShowEditPrediction)),
-                    {
-                        let editor_focus_handle = editor_focus_handle.clone();
-                        move |window, cx| {
-                            telemetry::event!(
-                                "Edit Prediction Menu Action",
-                                action = "predict_at_cursor",
-                            );
-                            editor_focus_handle.dispatch_action(&ShowEditPrediction, window, cx);
-                        }
-                    },
+                .item(
+                    ContextMenuEntry::new("Predict Edit at Cursor")
+                        .action(Box::new(ShowEditPrediction))
+                        .disabled(zed_cloud_has_no_active_subscription)
+                        .handler({
+                            let editor_focus_handle = editor_focus_handle.clone();
+                            move |window, cx| {
+                                telemetry::event!(
+                                    "Edit Prediction Menu Action",
+                                    action = "predict_at_cursor",
+                                );
+                                editor_focus_handle.dispatch_action(
+                                    &ShowEditPrediction,
+                                    window,
+                                    cx,
+                                );
+                            }
+                        }),
                 )
                 .context(editor_focus_handle)
                 .when(
@@ -1172,7 +1228,7 @@ impl EditPredictionButton {
                         telemetry::event!(
                             "Edit Prediction Menu Action",
                             action = "sign_in",
-                            provider = "orion",
+                            provider = "zed",
                         );
                         let client = Client::global(cx);
                         window
@@ -1218,7 +1274,34 @@ impl EditPredictionButton {
                         .separator();
                 }
 
+<<<<<<< HEAD
                 if edit_prediction::zed_edit_predictions_excluded_from_plan(
+=======
+                let zed_cloud_has_no_active_subscription =
+                    matches!(provider, EditPredictionProvider::Orion)
+                        && self
+                            .user_store
+                            .read(cx)
+                            .current_organization_has_no_active_subscription();
+
+                if zed_cloud_has_no_active_subscription {
+                    menu = menu
+                        .header("Zed AI")
+                        .item(
+                            ContextMenuEntry::new(
+                                "This organization has no active subscription",
+                            )
+                            .disabled(true),
+                        )
+                        .item(
+                            ContextMenuEntry::new(
+                                "Switch organizations or configure another provider to use edit predictions",
+                            )
+                            .disabled(true),
+                        )
+                        .separator();
+                } else if edit_prediction::zed_edit_predictions_excluded_from_plan(
+>>>>>>> release/v1.17.2
                     self.user_store.read(cx),
                     cx,
                 ) {
@@ -1301,18 +1384,14 @@ impl EditPredictionButton {
                             },
                             |_window, cx| cx.open_url(&zed_urls::account_url(cx)),
                         )
-                        .entry(
-                            "Upgrade to Orion Pro or contact support.",
-                            None,
-                            |_window, cx| {
-                                telemetry::event!(
-                                    "Edit Prediction Menu Action",
-                                    action = "upsell_clicked",
-                                    reason = "account_age",
-                                );
-                                cx.open_url(&zed_urls::account_url(cx))
-                            },
-                        )
+                        .entry("Upgrade to Zed Pro or contact us.", None, |_window, cx| {
+                            telemetry::event!(
+                                "Edit Prediction Menu Action",
+                                action = "upsell_clicked",
+                                reason = "account_age",
+                            );
+                            cx.open_url(&zed_urls::account_url(cx))
+                        })
                         .separator();
                 } else if self.user_store.read(cx).has_overdue_invoices() {
                     menu = menu
@@ -1328,7 +1407,7 @@ impl EditPredictionButton {
                             },
                         )
                         .entry(
-                            "Check your payment status or contact Orion Studio support to continue using this feature.",
+                            "Check your payment status or contact us at billing-support@zed.dev to continue using this feature.",
                             None,
                             |_window, cx| {
                                 cx.open_url(&zed_urls::account_url(cx))
@@ -1450,10 +1529,14 @@ impl StatusItemView for EditPredictionButton {
     }
 
     fn hide_setting(&self, _: &App) -> Option<HideStatusItem> {
-        // This button is already gated on having a non-disabled edit
-        // prediction provider, which the user manages through provider/AI
-        // settings.
-        None
+        Some(HideStatusItem::new(|settings| {
+            settings
+                .project
+                .all_languages
+                .edit_predictions
+                .get_or_insert_default()
+                .button = Some(false);
+        }))
     }
 }
 
@@ -1545,9 +1628,7 @@ pub fn set_completion_provider(fs: Arc<dyn Fs>, cx: &mut App, provider: EditPred
 pub fn get_available_providers(cx: &mut App) -> Vec<EditPredictionProvider> {
     let mut providers = Vec::new();
 
-    if hosted_orion_edit_predictions_available(cx) {
-        providers.push(EditPredictionProvider::Orion);
-    }
+    providers.push(EditPredictionProvider::Orion);
 
     let app_state = workspace::AppState::global(cx);
     if copilot::GlobalCopilotAuth::try_get_or_init(app_state, cx)
@@ -1584,12 +1665,6 @@ pub fn get_available_providers(cx: &mut App) -> Vec<EditPredictionProvider> {
     }
 
     providers
-}
-
-fn hosted_orion_edit_predictions_available(cx: &App) -> bool {
-    release_channel::ReleaseChannel::try_global(cx)
-        .unwrap_or(*release_channel::RELEASE_CHANNEL)
-        .hosted_services_available()
 }
 
 fn toggle_show_edit_predictions_for_language(
@@ -1741,6 +1816,13 @@ fn emit_edit_prediction_menu_opened(
     );
 }
 
+fn load_provider_credentials(cx: &mut App) {
+    let _mercury_task = edit_prediction::mercury::load_mercury_api_token(cx);
+    let _open_ai_compatible_task =
+        edit_prediction::open_ai_compatible::load_open_ai_compatible_api_token(cx);
+    let _codestral_task = codestral::load_codestral_api_key(cx);
+}
+
 fn copilot_settings_url(enterprise_uri: Option<&str>) -> Arc<str> {
     match enterprise_uri {
         Some(uri) => format!("{}{}", uri.trim_end_matches('/'), COPILOT_SETTINGS_PATH).into(),
@@ -1752,8 +1834,89 @@ fn copilot_settings_url(enterprise_uri: Option<&str>) -> Arc<str> {
 mod tests {
     use super::*;
     use anyhow::Context as _;
+<<<<<<< HEAD
     use gpui::TestAppContext;
     use settings::RootUserSettings;
+=======
+    use credentials_provider::test_support::FakeCredentialsProvider;
+    use gpui::TestAppContext;
+    use language_model::{ApiKeyState, EnvVar};
+    use settings::RootUserSettings;
+    use workspace::AppState;
+    use zed_credentials_provider::OrionCredentialsProvider;
+
+    #[gpui::test]
+    async fn test_credentials_survive_button_recreation(cx: &mut TestAppContext) {
+        let app_state = cx.update(AppState::test);
+        let project = Project::test(app_state.fs.clone(), [], cx).await;
+        let credentials = Arc::new(FakeCredentialsProvider::default());
+
+        cx.update(|cx| {
+            cx.set_global(OrionCredentialsProvider(credentials.clone()));
+            language_model::set_credentials_read_gate::<SettingsStore>(
+                |cx| DisableAiSettings::get_global(cx).disable_ai,
+                cx,
+            );
+            let settings = r#"{"disable_ai":true,"edit_predictions":{
+                "open_ai_compatible_api":{"api_url":"https://edit.example","model":"test"}
+            }}"#;
+            cx.update_global::<SettingsStore, _>(|store, cx| {
+                store
+                    .set_user_settings(settings, cx)
+                    .expect("edit prediction settings");
+            });
+            let env_var = EnvVar {
+                name: SharedString::from("TEST_API_KEY"),
+                value: None,
+            };
+            for key_state in [
+                edit_prediction::mercury::mercury_api_token(cx),
+                edit_prediction::open_ai_compatible::open_ai_compatible_api_token(cx),
+                codestral::codestral_api_key_state(cx),
+            ] {
+                key_state.update(cx, |state, _| {
+                    *state = ApiKeyState::new(state.url.clone(), env_var.clone());
+                });
+            }
+        });
+        let new_button = |cx: &mut TestAppContext| {
+            cx.new(|cx| {
+                EditPredictionButton::new(
+                    app_state.fs.clone(),
+                    app_state.user_store.clone(),
+                    PopoverMenuHandle::default(),
+                    project.clone(),
+                    cx,
+                )
+            })
+        };
+        let button = new_button(cx);
+        cx.run_until_parked();
+        assert_eq!(credentials.take_reads(), Vec::<String>::new());
+        drop(button);
+        let button = new_button(cx);
+        cx.run_until_parked();
+        assert_eq!(credentials.take_reads(), Vec::<String>::new());
+        cx.update_global::<SettingsStore, _>(|store, cx| {
+            store.update_user_settings(cx, |settings| {
+                settings.project.disable_ai = Some(false.into());
+            });
+        });
+        cx.run_until_parked();
+        assert_eq!(
+            credentials.take_reads(),
+            [
+                "https://api.inceptionlabs.ai/v1/edit/completions",
+                "https://codestral.mistral.ai",
+                "https://edit.example",
+            ]
+        );
+        drop(button);
+        let _button = new_button(cx);
+        cx.run_until_parked();
+        assert_eq!(credentials.take_reads(), Vec::<String>::new());
+    }
+>>>>>>> release/v1.17.2
 
     #[test]
     fn test_disabled_globs_selection_and_replacement() -> Result<()> {

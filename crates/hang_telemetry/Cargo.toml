@@ -14,7 +14,12 @@ doctest = false
 
 [dependencies]
 gpui = { workspace = true, features = ["profiler"] }
+<<<<<<< HEAD
 hdrhistogram.workspace = true
 log.workspace = true
+=======
+log.workspace = true
+serde.workspace = true
+>>>>>>> release/v1.17.2
 serde_json.workspace = true
 telemetry_events.workspace = true

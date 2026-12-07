@@ -1,8 +1,8 @@
 use crate::{
-    EXTENSION_REGISTRY_UNAVAILABLE_MESSAGE, Event, ExtensionIndex, ExtensionIndexEntry,
-    ExtensionIndexLanguageEntry, ExtensionIndexThemeEntry, ExtensionManifest, ExtensionOperation,
-    ExtensionStore, GrammarManifestEntry, MAX_REMOTE_SYNC_ATTEMPTS, MAX_REMOTE_SYNC_RETRY_DELAY,
-    RELOAD_DEBOUNCE_DURATION, REMOTE_SYNC_TIMEOUT, SchemaVersion,
+    Event, ExtensionIndex, ExtensionIndexEntry, ExtensionIndexLanguageEntry,
+    ExtensionIndexThemeEntry, ExtensionManifest, ExtensionStore, GrammarManifestEntry,
+    MAX_REMOTE_SYNC_ATTEMPTS, MAX_REMOTE_SYNC_RETRY_DELAY, RELOAD_DEBOUNCE_DURATION,
+    REMOTE_SYNC_TIMEOUT, SchemaVersion,
     headless_host::{
         ExtensionVersion, HeadlessExtensionStore, LoadedExtension, STALE_UPLOAD_TTL,
         hash_directory_contents, remove_stale_uploads,
@@ -22,17 +22,23 @@ use extension::{
 };
 use fs::{FakeFs, Fs, RealFs, RemoveOptions};
 use futures::{AsyncReadExt, FutureExt, StreamExt, io::BufReader};
+<<<<<<< HEAD
 use gpui::{AppContext as _, BackgroundExecutor, Entity, EntityId, TaskExt, TestAppContext};
+=======
+use gpui::{
+    AppContext as _, BackgroundExecutor, BorrowAppContext as _, Entity, EntityId, TaskExt,
+    TestAppContext,
+};
+>>>>>>> release/v1.17.2
 use http_client::{FakeHttpClient, Response};
 use language::{
     BinaryStatus, LanguageConfig, LanguageMatcher, LanguageName, LanguageRegistry, QueryFiles,
 };
 use language_extension::LspAccess;
 use lsp::LanguageServerName;
-use node_runtime::NodeRuntime;
 use parking_lot::Mutex;
 use project::{DEFAULT_COMPLETION_CONTEXT, Project};
-use release_channel::{AppVersion, ReleaseChannel};
+use release_channel::AppVersion;
 use remote::{ConnectionState, RemoteClient, RemoteClientEvent, RemoteConnectionOptions};
 use reqwest_client::ReqwestClient;
 use serde_json::json;
@@ -46,19 +52,22 @@ use std::{
     },
     time::{Duration, SystemTime},
 };
-use task::{OrionDebugConfig, SpawnInTerminal};
+use task::{SpawnInTerminal, OrionDebugConfig};
 use theme::ThemeRegistry;
 use util::{rel_path::rel_path_buf, test::TempTree};
+
+fn managed_resources(cx: &mut gpui::App) -> Entity<managed_resources::ManagedResourceStore> {
+    cx.new(|_| {
+        managed_resources::ManagedResourceStore::new(Default::default(), |_, _| {
+            gpui::Task::ready(managed_resources::ResourcePermission::Allowed)
+        })
+    })
+}
 
 #[cfg(test)]
 #[ctor::ctor(unsafe)]
 fn init_logger() {
     zlog::init_test();
-}
-
-#[gpui::test]
-fn extension_registry_uninitialized_app_fails_closed(cx: &mut TestAppContext) {
-    cx.update(|cx| assert!(!crate::extension_registry_available(cx)));
 }
 
 #[gpui::test]
@@ -269,194 +278,6 @@ fn remote_sync_keeps_debug_adapters() {
     };
 
     assert_eq!(remote_sync_extension_ids(&index), ["foo"]);
-}
-
-async fn assert_extension_registry_network_boundaries_fail_closed(
-    release_channel: ReleaseChannel,
-    extension_dir: &str,
-    cx: &mut TestAppContext,
-) {
-    init_test(cx);
-    cx.update(|cx| {
-        release_channel::init_test(semver::Version::new(0, 0, 0), release_channel, cx);
-    });
-
-    let request_count = Arc::new(AtomicUsize::new(0));
-    let http_client = FakeHttpClient::create({
-        let request_count = request_count.clone();
-        move |_| {
-            request_count.fetch_add(1, Ordering::SeqCst);
-            async {
-                Ok(Response::new(
-                    "unexpected extension registry request".into(),
-                ))
-            }
-        }
-    });
-    let fs = FakeFs::new(cx.executor());
-    fs.insert_tree(
-        extension_dir,
-        json!({
-            "installed": {}
-        }),
-    )
-    .await;
-
-    let store = cx.new(|cx| {
-        ExtensionStore::new(
-            PathBuf::from(extension_dir),
-            None,
-            Arc::new(ExtensionHostProxy::new()),
-            fs,
-            http_client.clone(),
-            http_client,
-            None,
-            NodeRuntime::unavailable(),
-            cx,
-        )
-    });
-
-    cx.executor().run_until_parked();
-    assert_eq!(request_count.load(Ordering::SeqCst), 0);
-
-    let fetch_error = store
-        .update(cx, |store, cx| store.fetch_extensions(None, None, cx))
-        .await
-        .expect_err("extension registry search should be rejected");
-    assert_eq!(
-        fetch_error.to_string(),
-        EXTENSION_REGISTRY_UNAVAILABLE_MESSAGE
-    );
-
-    let versions_error = store
-        .update(cx, |store, cx| {
-            store.fetch_extension_versions("example", cx)
-        })
-        .await
-        .expect_err("extension registry version lookup should be rejected");
-    assert_eq!(
-        versions_error.to_string(),
-        EXTENSION_REGISTRY_UNAVAILABLE_MESSAGE
-    );
-
-    let updates_error = store
-        .update(cx, |store, cx| {
-            store.fetch_extensions_with_update_available(cx)
-        })
-        .await
-        .expect_err("extension registry update lookup should be rejected");
-    assert_eq!(
-        updates_error.to_string(),
-        EXTENSION_REGISTRY_UNAVAILABLE_MESSAGE
-    );
-
-    let upgrade_error = store
-        .update(cx, |store, cx| {
-            store.upgrade_extension("example".into(), "1.0.0".into(), cx)
-        })
-        .await
-        .expect_err("extension registry upgrade should be rejected");
-    assert_eq!(
-        upgrade_error.to_string(),
-        EXTENSION_REGISTRY_UNAVAILABLE_MESSAGE
-    );
-
-    let download_error = store
-        .update(cx, |store, cx| {
-            store.install_or_upgrade_extension_at_endpoint(
-                "example".into(),
-                url::Url::parse("https://registry.invalid/example.tar.gz")
-                    .expect("test URL should be valid"),
-                ExtensionOperation::Install,
-                cx,
-            )
-        })
-        .await
-        .expect_err("extension registry download should be rejected");
-    assert_eq!(
-        download_error.to_string(),
-        EXTENSION_REGISTRY_UNAVAILABLE_MESSAGE
-    );
-
-    store.update(cx, |store, cx| {
-        store.install_latest_extension("example".into(), cx);
-        store.install_extension("example".into(), "1.0.0".into(), cx);
-        store.auto_install_extensions(cx);
-        store.check_for_updates(cx);
-    });
-    cx.executor().run_until_parked();
-
-    assert_eq!(request_count.load(Ordering::SeqCst), 0);
-}
-
-#[gpui::test]
-async fn dev_extension_registry_network_boundaries_fail_closed(cx: &mut TestAppContext) {
-    assert_extension_registry_network_boundaries_fail_closed(
-        ReleaseChannel::Dev,
-        "/dev-extension-dir",
-        cx,
-    )
-    .await;
-}
-
-#[gpui::test]
-async fn preview_extension_registry_network_boundaries_fail_closed(cx: &mut TestAppContext) {
-    assert_extension_registry_network_boundaries_fail_closed(
-        ReleaseChannel::Preview,
-        "/preview-extension-dir",
-        cx,
-    )
-    .await;
-}
-
-#[gpui::test]
-async fn nightly_and_stable_extension_registry_searches_use_the_network(cx: &mut TestAppContext) {
-    init_test(cx);
-
-    let request_count = Arc::new(AtomicUsize::new(0));
-    let http_client = FakeHttpClient::create({
-        let request_count = request_count.clone();
-        move |_| {
-            request_count.fetch_add(1, Ordering::SeqCst);
-            async { Ok(Response::new(r#"{"data":[]}"#.into())) }
-        }
-    });
-    let fs = FakeFs::new(cx.executor());
-    fs.insert_tree(
-        "/hosted-extension-dir",
-        json!({
-            "installed": {}
-        }),
-    )
-    .await;
-
-    let store = cx.new(|cx| {
-        ExtensionStore::new(
-            PathBuf::from("/hosted-extension-dir"),
-            None,
-            Arc::new(ExtensionHostProxy::new()),
-            fs,
-            http_client.clone(),
-            http_client,
-            None,
-            NodeRuntime::unavailable(),
-            cx,
-        )
-    });
-    cx.executor().run_until_parked();
-
-    for release_channel in [ReleaseChannel::Nightly, ReleaseChannel::Stable] {
-        cx.update(|cx| {
-            release_channel::init_test(semver::Version::new(0, 0, 0), release_channel, cx);
-        });
-        let extensions = store
-            .update(cx, |store, cx| store.fetch_extensions(None, None, cx))
-            .await
-            .expect("hosted release channel should be able to search the extension registry");
-        assert!(extensions.is_empty());
-    }
-
-    assert_eq!(request_count.load(Ordering::SeqCst), 2);
 }
 
 #[gpui::test]
@@ -708,7 +529,6 @@ async fn test_extension_store(cx: &mut TestAppContext) {
     theme_extension::init(proxy.clone(), theme_registry.clone(), cx.executor());
     let language_registry = Arc::new(LanguageRegistry::test(cx.executor()));
     language_extension::init(LspAccess::Noop, proxy.clone(), language_registry.clone());
-    let node_runtime = NodeRuntime::unavailable();
 
     let store = cx.new(|cx| {
         ExtensionStore::new(
@@ -719,7 +539,7 @@ async fn test_extension_store(cx: &mut TestAppContext) {
             http_client.clone(),
             http_client.clone(),
             None,
-            node_runtime.clone(),
+            managed_resources(cx),
             cx,
         )
     });
@@ -823,7 +643,6 @@ async fn test_extension_store(cx: &mut TestAppContext) {
         },
     );
 
-    #[allow(clippy::let_underscore_future)]
     let _ = store.update(cx, |store, cx| store.reload(None, cx));
 
     cx.executor().advance_clock(RELOAD_DEBOUNCE_DURATION);
@@ -869,7 +688,7 @@ async fn test_extension_store(cx: &mut TestAppContext) {
             http_client.clone(),
             http_client.clone(),
             None,
-            node_runtime.clone(),
+            managed_resources(cx),
             cx,
         )
     });
@@ -986,11 +805,7 @@ async fn test_extension_store_with_test_extension(cx: &mut TestAppContext) {
         }
     }
 
-    let root_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap();
+    let root_dir = util::dev_repo_root().expect("test extension requires a repository checkout");
     let cache_dir = root_dir.join("target");
     let test_extension_id = "test-extension";
     let test_extension_dir = root_dir.join("extensions").join(test_extension_id);
@@ -1029,7 +844,6 @@ async fn test_extension_store_with_test_extension(cx: &mut TestAppContext) {
         proxy.clone(),
         language_registry.clone(),
     );
-    let node_runtime = NodeRuntime::unavailable();
 
     let (mut status_updates, _status_updates_subscription) =
         language_registry.language_server_binary_statuses();
@@ -1132,7 +946,7 @@ async fn test_extension_store_with_test_extension(cx: &mut TestAppContext) {
             extension_client.clone(),
             builder_client,
             None,
-            node_runtime,
+            managed_resources(cx),
             cx,
         )
     });
@@ -1395,12 +1209,7 @@ async fn test_extension_store_with_test_extension(cx: &mut TestAppContext) {
 
     // Start a new instance of the language server.
     project.update(cx, |project, cx| {
-        project.restart_language_servers_for_buffers(
-            vec![buffer.clone()],
-            HashSet::default(),
-            true,
-            cx,
-        )
+        project.restart_language_servers_for_buffers(vec![buffer.clone()], HashSet::default(), cx)
     });
     cx.executor().run_until_parked();
 
@@ -1441,12 +1250,7 @@ async fn test_extension_store_with_test_extension(cx: &mut TestAppContext) {
     .await;
     cx.executor().run_until_parked();
     project.update(cx, |project, cx| {
-        project.restart_language_servers_for_buffers(
-            vec![buffer.clone()],
-            HashSet::default(),
-            true,
-            cx,
-        )
+        project.restart_language_servers_for_buffers(vec![buffer.clone()], HashSet::default(), cx)
     });
 
     // The extension re-fetches the latest version of the language server.
@@ -1884,7 +1688,7 @@ path_suffixes = ["foo"]
             FakeHttpClient::with_200_response(),
             PathBuf::from("/extensions"),
             Arc::new(ExtensionHostProxy::new()),
-            NodeRuntime::unavailable(),
+            managed_resources(cx),
             cx,
         )
     });
@@ -2000,7 +1804,7 @@ languages = ["languages/foo"]
             FakeHttpClient::with_200_response(),
             PathBuf::from("/extensions"),
             Arc::new(ExtensionHostProxy::new()),
-            NodeRuntime::unavailable(),
+            managed_resources(cx),
             cx,
         )
     });
@@ -2075,7 +1879,7 @@ async fn test_headless_sync_extensions_reports_failed_load_as_missing_again(
             FakeHttpClient::with_200_response(),
             PathBuf::from("/extensions"),
             Arc::new(ExtensionHostProxy::new()),
-            NodeRuntime::unavailable(),
+            managed_resources(cx),
             cx,
         )
     });
@@ -2158,7 +1962,7 @@ async fn test_headless_sync_uninstall_failure_does_not_block_other_extensions(
             FakeHttpClient::with_200_response(),
             PathBuf::from("/extensions"),
             Arc::new(ExtensionHostProxy::new()),
-            NodeRuntime::unavailable(),
+            managed_resources(cx),
             cx,
         )
     });
@@ -2609,7 +2413,7 @@ languages = ["languages/foo"]
             FakeHttpClient::with_200_response(),
             PathBuf::from("/extensions"),
             proxy,
-            NodeRuntime::unavailable(),
+            managed_resources(cx),
             cx,
         )
     });
@@ -2726,7 +2530,7 @@ languages = ["languages/foo", "languages/bar"]
             FakeHttpClient::with_200_response(),
             PathBuf::from("/extensions"),
             proxy,
-            NodeRuntime::unavailable(),
+            managed_resources(cx),
             cx,
         )
     });
@@ -2827,7 +2631,7 @@ async fn test_headless_uninstall_restores_surviving_extensions_language_config(
             FakeHttpClient::with_200_response(),
             PathBuf::from("/extensions"),
             proxy,
-            NodeRuntime::unavailable(),
+            managed_resources(cx),
             cx,
         )
     });
@@ -2898,7 +2702,7 @@ languages = ["languages/foo"]
             FakeHttpClient::with_200_response(),
             PathBuf::from("/extensions"),
             proxy,
-            NodeRuntime::unavailable(),
+            managed_resources(cx),
             cx,
         )
     });
@@ -3035,7 +2839,7 @@ languages = ["languages/foo"]
             FakeHttpClient::with_200_response(),
             PathBuf::from("/extensions"),
             proxy,
-            NodeRuntime::unavailable(),
+            managed_resources(cx),
             cx,
         )
     });
@@ -3162,7 +2966,7 @@ async fn test_headless_dev_reload_replaces_registrations(cx: &mut TestAppContext
             FakeHttpClient::with_200_response(),
             PathBuf::from("/extensions"),
             proxy,
-            NodeRuntime::unavailable(),
+            managed_resources(cx),
             cx,
         )
     });
@@ -3280,7 +3084,7 @@ languages = ["languages/foo"]
             FakeHttpClient::with_200_response(),
             PathBuf::from("/extensions"),
             Arc::new(ExtensionHostProxy::new()),
-            NodeRuntime::unavailable(),
+            managed_resources(cx),
             cx,
         )
     });
@@ -3383,7 +3187,7 @@ languages = ["languages/foo"]
             FakeHttpClient::with_200_response(),
             PathBuf::from("/extensions"),
             Arc::new(ExtensionHostProxy::new()),
-            NodeRuntime::unavailable(),
+            managed_resources(cx),
             cx,
         )
     });
@@ -3466,7 +3270,7 @@ languages = ["languages/foo"]
             FakeHttpClient::with_200_response(),
             PathBuf::from("/extensions"),
             Arc::new(ExtensionHostProxy::new()),
-            NodeRuntime::unavailable(),
+            managed_resources(cx),
             cx,
         )
     });
@@ -3583,7 +3387,7 @@ async fn test_headless_failed_uninstall_is_retried_on_later_syncs(cx: &mut TestA
             FakeHttpClient::with_200_response(),
             PathBuf::from("/extensions"),
             Arc::new(ExtensionHostProxy::new()),
-            NodeRuntime::unavailable(),
+            managed_resources(cx),
             cx,
         )
     });
@@ -3753,6 +3557,111 @@ async fn test_uninstalling_extension_restores_surviving_extensions_language(
 }
 
 #[gpui::test]
+async fn test_extension_reload_removes_dropped_semantic_token_rules(cx: &mut TestAppContext) {
+    init_test(cx);
+
+    let fs = FakeFs::new(cx.executor());
+    let language_registry = Arc::new(LanguageRegistry::test(cx.executor()));
+    let proxy = Arc::new(ExtensionHostProxy::new());
+    language_extension::init(LspAccess::Noop, proxy.clone(), language_registry.clone());
+    insert_language_extension(&fs, "ext-a", "Shared", "shared").await;
+    fs.insert_tree(
+        "/extensions/installed/ext-a/languages/lang",
+        json!({ "semantic_token_rules.json": "[]" }),
+    )
+    .await;
+    let store = create_extension_store_with(fs.clone(), proxy, cx);
+    cx.update(|cx| {
+        assert!(
+            cx.global::<SettingsStore>()
+                .language_semantic_token_rules("Shared")
+                .is_some()
+        );
+    });
+
+    fs.remove_file(
+        Path::new("/extensions/installed/ext-a/languages/lang/semantic_token_rules.json"),
+        RemoveOptions {
+            recursive: false,
+            ignore_if_not_exists: false,
+        },
+    )
+    .await
+    .unwrap();
+    store.update(cx, |store, cx| drop(store.reload(Some("ext-a".into()), cx)));
+    cx.executor().advance_clock(RELOAD_DEBOUNCE_DURATION);
+    cx.run_until_parked();
+
+    assert_eq!(
+        language_registry.language_name_for_extension("shared"),
+        Some(LanguageName::new("Shared")),
+    );
+    cx.update(|cx| {
+        assert!(
+            cx.global::<SettingsStore>()
+                .language_semantic_token_rules("Shared")
+                .is_none()
+        );
+    });
+}
+
+#[gpui::test]
+async fn test_rejected_readded_language_keeps_native_semantic_token_rules(cx: &mut TestAppContext) {
+    init_test(cx);
+
+    let fs = FakeFs::new(cx.executor());
+    let language_registry = Arc::new(LanguageRegistry::test(cx.executor()));
+    let proxy = Arc::new(ExtensionHostProxy::new());
+    language_extension::init(LspAccess::Noop, proxy.clone(), language_registry.clone());
+
+    language_registry.register_test_language(LanguageConfig {
+        name: LanguageName::new("Shared"),
+        matcher: Arc::new(LanguageMatcher {
+            path_suffixes: vec!["builtin".into()],
+            ..LanguageMatcher::default()
+        }),
+        ..LanguageConfig::default()
+    });
+    cx.update(|cx| {
+        cx.update_global::<SettingsStore, _>(|store, _cx| {
+            store.set_language_semantic_token_rules(
+                "Shared".into(),
+                settings::SemanticTokenRules::default(),
+            );
+        });
+    });
+    insert_language_extension(&fs, "ext-a", "Shared", "shadowed-a").await;
+    insert_language_extension(&fs, "ext-b", "Shared", "shadowed-b").await;
+    let store = create_extension_store_with(fs.clone(), proxy, cx);
+
+    fs.remove_dir(
+        Path::new("/extensions/installed/ext-b"),
+        RemoveOptions {
+            recursive: true,
+            ignore_if_not_exists: false,
+        },
+    )
+    .await
+    .unwrap();
+    store.update(cx, |store, cx| drop(store.reload(None, cx)));
+    cx.executor().advance_clock(RELOAD_DEBOUNCE_DURATION);
+    cx.run_until_parked();
+
+    assert_eq!(
+        language_registry.language_name_for_extension("builtin"),
+        Some(LanguageName::new("Shared")),
+    );
+    cx.update(|cx| {
+        assert!(
+            cx.global::<SettingsStore>()
+                .language_semantic_token_rules("Shared")
+                .is_some(),
+            "re-adding a language that a native language shadows must keep the native rules"
+        );
+    });
+}
+
+#[gpui::test]
 async fn test_extension_cannot_shadow_language_registered_outside_extensions(
     cx: &mut TestAppContext,
 ) {
@@ -3855,7 +3764,7 @@ languages = ["languages/shared"]
             FakeHttpClient::with_200_response(),
             PathBuf::from("/extensions"),
             proxy,
-            NodeRuntime::unavailable(),
+            managed_resources(cx),
             cx,
         )
     });
@@ -4218,7 +4127,6 @@ fn create_extension_store_with(
     cx: &mut TestAppContext,
 ) -> Entity<ExtensionStore> {
     let http_client = FakeHttpClient::with_200_response();
-    let node_runtime = NodeRuntime::unavailable();
 
     let store = cx.new(|cx| {
         ExtensionStore::new(
@@ -4229,7 +4137,7 @@ fn create_extension_store_with(
             http_client.clone(),
             http_client,
             None,
-            node_runtime,
+            managed_resources(cx),
             cx,
         )
     });

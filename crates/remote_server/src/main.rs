@@ -57,9 +57,15 @@ fn main() -> anyhow::Result<()> {
     } else {
         std::io::stderr()
             .write_all(if cfg!(unix) {
+<<<<<<< HEAD
                 b"usage: remote <run|proxy|version|exec>\n"
             } else {
                 b"usage: remote <run|proxy|version>\n"
+=======
+                b"usage: remote <run|proxy|version|exec|tcp>\n"
+            } else {
+                b"usage: remote <run|proxy|version|tcp>\n"
+>>>>>>> release/v1.17.2
             })
             .ok();
         std::process::exit(1);

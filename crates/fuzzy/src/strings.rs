@@ -194,7 +194,11 @@ where
         return Vec::new();
     }
 
+<<<<<<< HEAD
     let mut results = segment_results.concat();
+=======
+    let mut results = segment_results.into_iter().flatten().collect::<Vec<_>>();
+>>>>>>> release/v1.17.2
     rank_matches(&mut results, max_results);
     results
 }

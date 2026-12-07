@@ -19,7 +19,7 @@ use std::io::Write;
 use std::sync::LazyLock;
 use std::time::Instant;
 use std::{env, mem, path::PathBuf, sync::Arc, time::Duration};
-use telemetry_events::{AssistantEventData, AssistantPhase, Event, EventRequestBody, EventWrapper};
+use telemetry_events::{Event, EventRequestBody, EventWrapper};
 
 pub struct TelemetrySubscription {
     pub historical_events: Result<HistoricalEvents>,
@@ -62,20 +62,11 @@ struct TelemetryState {
     worktrees_with_project_type_events_sent: HashSet<WorktreeId>,
 
     os_name: String,
+    desktop_environment: Option<String>,
     app_version: String,
     os_version: Option<String>,
 
     subscribers: Vec<mpsc::UnboundedSender<EventWrapper>>,
-}
-
-fn hosted_telemetry_available(release_channel: Option<ReleaseChannel>) -> bool {
-    match release_channel {
-        Some(ReleaseChannel::Dev | ReleaseChannel::Preview) => false,
-        Some(ReleaseChannel::Nightly | ReleaseChannel::Stable) => true,
-        // Isolated tests create Telemetry without initializing the app release
-        // channel. Production remains fail-closed if initialization is missing.
-        None => cfg!(any(test, feature = "test-support")),
-    }
 }
 
 #[cfg(debug_assertions)]
@@ -89,76 +80,63 @@ const FLUSH_INTERVAL: Duration = Duration::from_secs(1);
 
 #[cfg(not(debug_assertions))]
 const FLUSH_INTERVAL: Duration = Duration::from_secs(60 * 5);
-const TELEMETRY_EVENT_SOURCE: &str = "orion-studio";
-static ORION_STUDIO_CLIENT_CHECKSUM_SEED: LazyLock<Option<Vec<u8>>> = LazyLock::new(|| {
-    compile_or_runtime_environment_variable(
-        option_env!("ORION_STUDIO_CLIENT_CHECKSUM_SEED"),
-        "ORION_STUDIO_CLIENT_CHECKSUM_SEED",
-        option_env!("ZED_CLIENT_CHECKSUM_SEED"),
-        "ZED_CLIENT_CHECKSUM_SEED",
-    )
-    .map(|seed| seed.into_bytes())
+static ZED_CLIENT_CHECKSUM_SEED: LazyLock<Option<Vec<u8>>> = LazyLock::new(|| {
+    option_env!("ZED_CLIENT_CHECKSUM_SEED")
+        .map(|s| s.as_bytes().into())
+        .or_else(|| {
+            env::var("ZED_CLIENT_CHECKSUM_SEED")
+                .ok()
+                .map(|s| s.as_bytes().into())
+        })
 });
 
 pub static MINIDUMP_ENDPOINT: LazyLock<Option<String>> = LazyLock::new(|| {
-    compile_or_runtime_environment_variable(
-        option_env!("ORION_STUDIO_MINIDUMP_ENDPOINT"),
-        "ORION_STUDIO_MINIDUMP_ENDPOINT",
-        option_env!("ZED_MINIDUMP_ENDPOINT"),
-        "ZED_MINIDUMP_ENDPOINT",
-    )
+    option_env!("ZED_MINIDUMP_ENDPOINT")
+        .map(str::to_string)
+        .or_else(|| env::var("ZED_MINIDUMP_ENDPOINT").ok())
 });
 
 pub fn should_install_crash_handler(channel: ReleaseChannel) -> bool {
-    let generate_minidumps = env::var("ORION_STUDIO_GENERATE_MINIDUMPS").or_else(|error| {
-        if matches!(error, env::VarError::NotPresent) {
-            env::var("ZED_GENERATE_MINIDUMPS")
-        } else {
-            Err(error)
-        }
-    });
-    matches!(generate_minidumps.as_deref(), Ok("true" | "1"))
-        || (channel != ReleaseChannel::Dev && MINIDUMP_ENDPOINT.is_some())
-}
-
-fn compile_or_runtime_environment_variable(
-    canonical_compile_time: Option<&'static str>,
-    canonical_name: &str,
-    legacy_compile_time: Option<&'static str>,
-    legacy_name: &str,
-) -> Option<String> {
-    select_compile_or_runtime_environment_variable(
-        canonical_compile_time,
-        env::var(canonical_name),
-        legacy_compile_time,
-        || env::var(legacy_name),
-    )
-}
-
-fn select_compile_or_runtime_environment_variable(
-    canonical_compile_time: Option<&str>,
-    canonical_runtime: Result<String, env::VarError>,
-    legacy_compile_time: Option<&str>,
-    legacy_runtime: impl FnOnce() -> Result<String, env::VarError>,
-) -> Option<String> {
-    if let Some(value) = canonical_compile_time {
-        return Some(value.to_owned());
-    }
-
-    match canonical_runtime {
-        Ok(value) => Some(value),
-        Err(env::VarError::NotPresent) => legacy_compile_time
-            .map(str::to_owned)
-            .or_else(|| legacy_runtime().ok()),
-        Err(env::VarError::NotUnicode(_)) => None,
-    }
+    matches!(
+        env::var("ZED_GENERATE_MINIDUMPS").as_deref(),
+        Ok("true" | "1")
+    ) || (channel != ReleaseChannel::Dev && MINIDUMP_ENDPOINT.is_some())
 }
 
 static DOTNET_PROJECT_FILES_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(global\.json|Directory\.Build\.props|.*\.(csproj|fsproj|vbproj|sln))$").unwrap()
 });
 
-pub fn os_name() -> String {
+/// Returns the OS name, including the display server the platform connected to.
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "freebsd")),
+    expect(unused_variables)
+)]
+pub fn os_name(cx: &App) -> String {
+    #[cfg(target_os = "macos")]
+    {
+        "macOS".to_string()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        format!("Linux {}", cx.compositor_name())
+    }
+    #[cfg(target_os = "freebsd")]
+    {
+        format!("FreeBSD {}", cx.compositor_name())
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        "Windows".to_string()
+    }
+}
+
+/// Returns the OS name, guessing the display server from the environment.
+///
+/// Prefer [`os_name`] once an [`App`] exists; the platform may connect to a
+/// different display server than the environment suggests.
+pub fn guessed_os_name() -> String {
     #[cfg(target_os = "macos")]
     {
         "macOS".to_string()
@@ -258,7 +236,10 @@ impl Telemetry {
             worktrees_with_project_type_events_sent: HashSet::new(),
 
             os_version: None,
-            os_name: os_name(),
+            os_name: os_name(cx),
+            desktop_environment: cx
+                .graphical_environment()
+                .and_then(|environment| environment.desktop_environment()),
             app_version: release_channel::AppVersion::global(cx).to_string(),
             subscribers: Vec::new(),
         }));
@@ -401,10 +382,6 @@ impl Telemetry {
         })
     }
 
-    pub fn has_checksum_seed(&self) -> bool {
-        ORION_STUDIO_CLIENT_CHECKSUM_SEED.is_some()
-    }
-
     pub fn start(
         self: &Arc<Self>,
         system_id: Option<String>,
@@ -417,17 +394,15 @@ impl Telemetry {
         state.installation_id = installation_id.map(|id| id.into());
         state.session_id = Some(session_id);
         state.app_version = release_channel::AppVersion::global(cx).to_string();
-        state.os_name = os_name();
+        state.os_name = os_name(cx);
     }
 
     pub fn metrics_enabled(self: &Arc<Self>) -> bool {
-        let state = self.state.lock();
-        state.settings.metrics && hosted_telemetry_available(state.release_channel)
+        self.state.lock().settings.metrics
     }
 
     pub fn diagnostics_enabled(self: &Arc<Self>) -> bool {
-        let state = self.state.lock();
-        state.settings.diagnostics && hosted_telemetry_available(state.release_channel)
+        self.state.lock().settings.diagnostics
     }
 
     pub fn set_authenticated_user_info(
@@ -437,7 +412,7 @@ impl Telemetry {
     ) {
         let mut state = self.state.lock();
 
-        if !state.settings.metrics || !hosted_telemetry_available(state.release_channel) {
+        if !state.settings.metrics {
             return;
         }
 
@@ -445,28 +420,6 @@ impl Telemetry {
         state.metrics_id.clone_from(&metrics_id);
         state.is_staff = Some(is_staff);
         drop(state);
-    }
-
-    pub fn report_assistant_event(self: &Arc<Self>, event: AssistantEventData) {
-        let event_type = match event.phase {
-            AssistantPhase::Response => "Assistant Responded",
-            AssistantPhase::Invoked => "Assistant Invoked",
-            AssistantPhase::Accepted => "Assistant Response Accepted",
-            AssistantPhase::Rejected => "Assistant Response Rejected",
-        };
-
-        telemetry::event!(
-            event_type,
-            conversation_id = event.conversation_id,
-            kind = event.kind,
-            phase = event.phase,
-            message_id = event.message_id,
-            model = event.model,
-            model_provider = event.model_provider,
-            response_latency = event.response_latency,
-            error_message = event.error_message,
-            language_name = event.language_name,
-        );
     }
 
     pub fn log_edit_event(self: &Arc<Self>, environment: &'static str, is_via_ssh: bool) {
@@ -622,11 +575,15 @@ impl Telemetry {
         // RUST_LOG=telemetry=trace to debug telemetry events
         log::trace!(target: "telemetry", "{:?}", event);
 
-        if !state.settings.metrics || !hosted_telemetry_available(state.release_channel) {
+        if !state.settings.metrics {
             return;
         }
 
-        set_event_source(&mut event);
+        match &mut event {
+            Event::Flexible(event) => event
+                .event_properties
+                .insert("event_source".into(), "zed".into()),
+        };
 
         if state.flush_events_task.is_none() {
             let this = self.clone();
@@ -703,8 +660,6 @@ impl Telemetry {
                     .as_ref(),
             )
             .header("Content-Type", "application/json")
-            // The hosted telemetry service still validates this inherited wire header.
-            // Rename it only with a coordinated server rollout.
             .header("x-zed-checksum", checksum)
             .body(json_bytes.into())?)
     }
@@ -715,7 +670,7 @@ impl Telemetry {
             state.first_event_date_time = None;
             let events = mem::take(&mut state.events_queue);
             state.flush_events_task.take();
-            if events.is_empty() || !hosted_telemetry_available(state.release_channel) {
+            if events.is_empty() {
                 return Ok(());
             }
 
@@ -740,6 +695,7 @@ impl Telemetry {
                     is_staff: state.is_staff,
                     app_version: state.app_version.clone(),
                     os_name: state.os_name.clone(),
+                    desktop_environment: state.desktop_environment.clone(),
                     os_version: state.os_version.clone(),
                     architecture: state.architecture.to_string(),
 
@@ -768,16 +724,8 @@ impl Telemetry {
     }
 }
 
-fn set_event_source(event: &mut Event) {
-    match event {
-        Event::Flexible(event) => event
-            .event_properties
-            .insert("event_source".into(), TELEMETRY_EVENT_SOURCE.into()),
-    };
-}
-
 pub fn calculate_json_checksum(json: &impl AsRef<[u8]>) -> Option<String> {
-    let checksum_seed = ORION_STUDIO_CLIENT_CHECKSUM_SEED.as_ref()?;
+    let checksum_seed = ZED_CLIENT_CHECKSUM_SEED.as_ref()?;
 
     let mut summer = Sha256::new();
     summer.update(checksum_seed);
@@ -800,165 +748,9 @@ mod tests {
     use gpui::TestAppContext;
     use http_client::FakeHttpClient;
     use std::collections::HashMap;
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use telemetry_events::FlexibleEvent;
     use util::rel_path::RelPath;
     use worktree::{PathChange, ProjectEntryId, WorktreeId};
-
-    #[test]
-    fn environment_variable_selection_preserves_canonical_semantics() {
-        let compile_time = select_compile_or_runtime_environment_variable(
-            Some("canonical"),
-            Ok("runtime".to_owned()),
-            Some("legacy"),
-            || Ok("legacy-runtime".to_owned()),
-        );
-        assert_eq!(compile_time.as_deref(), Some("canonical"));
-
-        let empty_runtime = select_compile_or_runtime_environment_variable(
-            None,
-            Ok(String::new()),
-            Some("legacy"),
-            || Ok("legacy-runtime".to_owned()),
-        );
-        assert_eq!(empty_runtime.as_deref(), Some(""));
-
-        let legacy = select_compile_or_runtime_environment_variable(
-            None,
-            Err(env::VarError::NotPresent),
-            Some("legacy"),
-            || Ok("legacy-runtime".to_owned()),
-        );
-        assert_eq!(legacy.as_deref(), Some("legacy"));
-
-        let invalid = select_compile_or_runtime_environment_variable(
-            None,
-            Err(env::VarError::NotUnicode("invalid".into())),
-            Some("legacy"),
-            || Ok("legacy-runtime".to_owned()),
-        );
-        assert_eq!(invalid, None);
-    }
-
-    #[test]
-    fn telemetry_event_source_uses_orion_studio_identity() {
-        let mut event = Event::Flexible(FlexibleEvent {
-            event_type: "test".to_owned(),
-            event_properties: HashMap::new(),
-        });
-
-        set_event_source(&mut event);
-
-        let Event::Flexible(event) = event;
-        assert_eq!(
-            event.event_properties.get("event_source"),
-            Some(&serde_json::Value::String("orion-studio".to_owned()))
-        );
-    }
-
-    #[test]
-    fn hosted_telemetry_channel_policy_is_fail_closed() {
-        assert!(!hosted_telemetry_available(Some(ReleaseChannel::Dev)));
-        assert!(!hosted_telemetry_available(Some(ReleaseChannel::Preview)));
-        assert!(hosted_telemetry_available(Some(ReleaseChannel::Nightly)));
-        assert!(hosted_telemetry_available(Some(ReleaseChannel::Stable)));
-        assert!(hosted_telemetry_available(None));
-    }
-
-    #[gpui::test]
-    async fn preview_hosted_telemetry_drops_events_and_never_sends(cx: &mut TestAppContext) {
-        init_test(cx);
-        let request_count = Arc::new(AtomicUsize::new(0));
-        let http = FakeHttpClient::create({
-            let request_count = request_count.clone();
-            move |_| {
-                request_count.fetch_add(1, Ordering::SeqCst);
-                async move {
-                    Ok(http_client::Response::builder()
-                        .status(200)
-                        .body(Default::default())
-                        .expect("test response should be valid"))
-                }
-            }
-        });
-        let clock = Arc::new(FakeSystemClock::new());
-
-        let telemetry = cx.update(|cx| {
-            release_channel::init_test(
-                release_channel::AppVersion::load("1.16.1", None, None),
-                ReleaseChannel::Preview,
-                cx,
-            );
-            let telemetry = Telemetry::new(clock.clone(), http, cx);
-            let mut state = telemetry.state.lock();
-            state.settings.metrics = true;
-            state.settings.diagnostics = true;
-            drop(state);
-
-            assert!(!telemetry.metrics_enabled());
-            assert!(!telemetry.diagnostics_enabled());
-            telemetry.report_event(test_event());
-            assert!(is_empty_state(&telemetry));
-            telemetry
-        });
-
-        {
-            let mut state = telemetry.state.lock();
-            state.events_queue.push(EventWrapper {
-                signed_in: false,
-                milliseconds_since_first_event: 0,
-                event: test_event(),
-            });
-            state.first_event_date_time = Some(clock.utc_now());
-        }
-
-        telemetry.flush_events_inner().await.unwrap();
-        telemetry.shutdown_telemetry().await;
-
-        assert!(is_empty_state(&telemetry));
-        assert_eq!(request_count.load(Ordering::SeqCst), 0);
-    }
-
-    #[gpui::test]
-    async fn nightly_hosted_telemetry_preserves_sending(cx: &mut TestAppContext) {
-        init_test(cx);
-        let request_count = Arc::new(AtomicUsize::new(0));
-        let http = FakeHttpClient::create({
-            let request_count = request_count.clone();
-            move |_| {
-                request_count.fetch_add(1, Ordering::SeqCst);
-                async move {
-                    Ok(http_client::Response::builder()
-                        .status(200)
-                        .body(Default::default())
-                        .expect("test response should be valid"))
-                }
-            }
-        });
-
-        let telemetry = cx.update(|cx| {
-            release_channel::init_test(
-                release_channel::AppVersion::load("1.16.1", None, None),
-                ReleaseChannel::Nightly,
-                cx,
-            );
-            let telemetry = Telemetry::new(Arc::new(FakeSystemClock::new()), http, cx);
-            let mut state = telemetry.state.lock();
-            state.settings.metrics = true;
-            state.settings.diagnostics = true;
-            drop(state);
-
-            assert!(telemetry.metrics_enabled());
-            assert!(telemetry.diagnostics_enabled());
-            telemetry.report_event(test_event());
-            telemetry
-        });
-
-        telemetry.flush_events_inner().await.unwrap();
-
-        assert!(is_empty_state(&telemetry));
-        assert_eq!(request_count.load(Ordering::SeqCst), 1);
-    }
 
     #[gpui::test]
     async fn test_telemetry_flush_on_max_queue_size(
@@ -1286,13 +1078,6 @@ mod tests {
         telemetry.state.lock().events_queue.is_empty()
             && telemetry.state.lock().flush_events_task.is_none()
             && telemetry.state.lock().first_event_date_time.is_none()
-    }
-
-    fn test_event() -> Event {
-        Event::Flexible(FlexibleEvent {
-            event_type: "test".to_owned(),
-            event_properties: HashMap::new(),
-        })
     }
 
     fn test_project_discovery_helper(

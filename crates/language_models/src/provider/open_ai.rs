@@ -11,7 +11,12 @@ use language_model::{
     LanguageModelId, LanguageModelName, LanguageModelProvider, LanguageModelProviderId,
     LanguageModelProviderName, LanguageModelProviderState, LanguageModelRequest,
     LanguageModelToolChoiceSupport, ModelRateLimiters, OPEN_AI_PROVIDER_ID, OPEN_AI_PROVIDER_NAME,
+<<<<<<< HEAD
     ProviderSettingsView, RateLimiter, env_var, stream_in_background, unavailable_error,
+=======
+    PromptCompactionStrategy, ProviderSettingsView, RateLimiter, env_var, stream_in_background,
+    unavailable_error,
+>>>>>>> release/v1.17.2
 };
 use open_ai::{
     ResponseStreamEvent,
@@ -164,8 +169,21 @@ impl OpenAiLanguageModelProvider {
         request_limiter: &RateLimiter,
         request: open_ai::Request,
         cx: &AsyncApp,
+<<<<<<< HEAD
     ) -> BoxFuture<'static, Result<futures::stream::BoxStream<'static, Result<ResponseStreamEvent>>>>
     {
+=======
+    ) -> BoxFuture<
+        'static,
+        Result<
+            futures::stream::BoxStream<
+                'static,
+                Result<ResponseStreamEvent, LanguageModelCompletionError>,
+            >,
+            LanguageModelCompletionError,
+        >,
+    > {
+>>>>>>> release/v1.17.2
         let http_client = self.http_client.clone();
 
         let (api_key, api_url, extra_headers) = self.state.read_with(cx, |state, cx| {
@@ -201,8 +219,20 @@ impl OpenAiLanguageModelProvider {
         request_limiter: &RateLimiter,
         request: ResponseRequest,
         cx: &AsyncApp,
+<<<<<<< HEAD
     ) -> BoxFuture<'static, Result<futures::stream::BoxStream<'static, Result<ResponsesStreamEvent>>>>
     {
+=======
+    ) -> BoxFuture<
+        'static,
+        Result<
+            futures::stream::BoxStream<
+                'static,
+                Result<ResponsesStreamEvent, open_ai::RequestError>,
+            >,
+        >,
+    > {
+>>>>>>> release/v1.17.2
         let http_client = self.http_client.clone();
 
         let (api_key, api_url, extra_headers) = self.state.read_with(cx, |state, cx| {
@@ -377,9 +407,13 @@ impl LanguageModelClient for OpenAiLanguageModelProvider {
             Err(error) => return async move { Err(error) }.boxed(),
         };
         let request_limiter = self.request_limiters.for_model(&model.id);
+<<<<<<< HEAD
         if !config.supports_priority() {
             request.speed = None;
         }
+=======
+        request.speed = request.speed.filter(|speed| model.supports_speed(*speed));
+>>>>>>> release/v1.17.2
         if config.uses_responses_api() {
             normalize_open_ai_response_thinking_effort(&mut request, &config);
             let request = match into_open_ai_response(
@@ -510,6 +544,10 @@ impl LanguageModelClient for OpenAiLanguageModelProvider {
             .boxed();
         }
 
+<<<<<<< HEAD
+=======
+        request.speed = request.speed.filter(|speed| model.supports_speed(*speed));
+>>>>>>> release/v1.17.2
         normalize_open_ai_response_thinking_effort(&mut request, &config);
         let request = match into_open_ai_response(
             request,
@@ -608,6 +646,7 @@ fn supported_thinking_effort_levels(model: &open_ai::Model) -> Vec<LanguageModel
                 name: effort.label().into(),
                 value: effort.value().into(),
                 is_default: Some(effort) == default_effort,
+                supports_disabling_thinking: None,
             })
         })
         .collect()
@@ -681,6 +720,10 @@ fn language_model(model: &open_ai::Model) -> LanguageModel {
         | Model::SixSol
         | Model::SixLuna
         | Model::SixPointOneSol
+<<<<<<< HEAD
+=======
+        | Model::SixPointOneTerra
+>>>>>>> release/v1.17.2
         | Model::O3 => true,
         Model::Four => false,
         Model::Custom {
@@ -691,9 +734,17 @@ fn language_model(model: &open_ai::Model) -> LanguageModel {
         supports_tools: true,
         supports_images,
         tool_choice_support: LanguageModelToolChoiceSupport::ALL,
+<<<<<<< HEAD
         supports_streaming_tools: true,
         supports_thinking: supports_selectable_thinking_effort(model),
         supports_fast_mode: model.supports_priority(),
+=======
+        prompt_compaction_strategy: PromptCompactionStrategy::PreserveRequestPrefix,
+        supports_streaming_tools: true,
+        supports_thinking: supports_selectable_thinking_effort(model),
+        supports_fast_mode: model.supports_priority(),
+        supports_ultrafast_mode: model.supports_ultrafast(),
+>>>>>>> release/v1.17.2
         supports_server_side_compaction: model.supports_compaction(),
         supports_explicit_compaction: model.supports_compaction(),
         supported_effort_levels: supported_thinking_effort_levels(model).into(),

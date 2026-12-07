@@ -153,9 +153,13 @@ fn save_etw_recording(output_path: PathBuf, cx: &mut App) {
         return;
     }
 
+<<<<<<< HEAD
     let command = Command::Save {
         output_path: output_path.clone(),
     };
+=======
+    let command = Command::Save { output_path };
+>>>>>>> release/v1.17.2
     match send_json(&mut session.writer, &command) {
         Ok(()) => {
             session.state = EtwSessionState::Stopping;

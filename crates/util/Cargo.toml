@@ -31,7 +31,10 @@ rust-embed.workspace = true
 schemars = { workspace = true, features = ["derive"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+<<<<<<< HEAD
 serde_json_lenient.workspace = true
+=======
+>>>>>>> release/v1.17.2
 tempfile = { workspace = true, optional = true }
 unicase.workspace = true
 url.workspace = true

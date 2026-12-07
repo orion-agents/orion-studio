@@ -86,7 +86,11 @@ try {
         awaitPromise: true, returnByValue: true,
         expression: `(async () => {
             if (!crossOriginIsolated) throw new Error("Shared-memory isolation headers are required");
+<<<<<<< HEAD
             const fixture = await import("/queue_test.js");
+=======
+            const fixture = await import("/queue-test.js");
+>>>>>>> release/v1.17.2
             await fixture.default();
             let trapped = false;
             try { fixture.forbidden_main_thread_wait(); }

@@ -5,13 +5,14 @@ pub mod responses;
 #[cfg(test)]
 mod chat_completion_transport_tests;
 
-use anyhow::{Context as _, Result, anyhow};
+use anyhow::{Context as _, Result};
 use futures::{AsyncBufReadExt, AsyncReadExt, StreamExt, io::BufReader, stream::BoxStream};
 use http_client::{
     AsyncBody, CustomHeaders, HttpClient, Method, Request as HttpRequest, RequestBuilderExt,
     StatusCode,
     http::{HeaderMap, HeaderValue},
 };
+use language_model_core::LanguageModelCompletionError;
 pub use language_model_core::ReasoningEffort;
 pub use language_model_core::chat_completion::{
     ChoiceDelta, FunctionChunk, PromptTokensDetails, ResponseMessageDelta, ResponseStreamError,
@@ -32,6 +33,7 @@ pub enum Role {
     User,
     Assistant,
     System,
+    Developer,
     Tool,
 }
 
@@ -43,6 +45,7 @@ impl TryFrom<String> for Role {
             "user" => Ok(Self::User),
             "assistant" => Ok(Self::Assistant),
             "system" => Ok(Self::System),
+            "developer" => Ok(Self::Developer),
             "tool" => Ok(Self::Tool),
             _ => anyhow::bail!("invalid role '{value}'"),
         }
@@ -55,6 +58,7 @@ impl From<Role> for String {
             Role::User => "user".to_owned(),
             Role::Assistant => "assistant".to_owned(),
             Role::System => "system".to_owned(),
+            Role::Developer => "developer".to_owned(),
             Role::Tool => "tool".to_owned(),
         }
     }
@@ -108,6 +112,11 @@ pub enum Model {
     SixLuna,
     #[serde(rename = "gpt-6.1-sol")]
     SixPointOneSol,
+<<<<<<< HEAD
+=======
+    #[serde(rename = "gpt-6.1-terra")]
+    SixPointOneTerra,
+>>>>>>> release/v1.17.2
     #[serde(rename = "custom")]
     Custom {
         name: String,
@@ -161,6 +170,10 @@ impl Model {
             "gpt-6-sol" => Ok(Self::SixSol),
             "gpt-6-luna" => Ok(Self::SixLuna),
             "gpt-6.1-sol" => Ok(Self::SixPointOneSol),
+<<<<<<< HEAD
+=======
+            "gpt-6.1-terra" => Ok(Self::SixPointOneTerra),
+>>>>>>> release/v1.17.2
             invalid_id => anyhow::bail!("invalid model id '{invalid_id}'"),
         }
     }
@@ -189,6 +202,10 @@ impl Model {
             Self::SixSol => "gpt-6-sol",
             Self::SixLuna => "gpt-6-luna",
             Self::SixPointOneSol => "gpt-6.1-sol",
+<<<<<<< HEAD
+=======
+            Self::SixPointOneTerra => "gpt-6.1-terra",
+>>>>>>> release/v1.17.2
             Self::Custom { name, .. } => name,
         }
     }
@@ -217,6 +234,10 @@ impl Model {
             Self::SixSol => "GPT-6 Sol",
             Self::SixLuna => "GPT-6 Luna",
             Self::SixPointOneSol => "GPT-6.1 Sol",
+<<<<<<< HEAD
+=======
+            Self::SixPointOneTerra => "GPT-6.1 Terra",
+>>>>>>> release/v1.17.2
             Self::Custom { display_name, .. } => display_name.as_deref().unwrap_or(&self.id()),
         }
     }
@@ -245,6 +266,10 @@ impl Model {
             Self::SixSol => 1_050_000,
             Self::SixLuna => 1_050_000,
             Self::SixPointOneSol => 1_050_000,
+<<<<<<< HEAD
+=======
+            Self::SixPointOneTerra => 1_050_000,
+>>>>>>> release/v1.17.2
             Self::Custom { max_tokens, .. } => *max_tokens,
         }
     }
@@ -276,6 +301,10 @@ impl Model {
             Self::SixSol => Some(128_000),
             Self::SixLuna => Some(128_000),
             Self::SixPointOneSol => Some(128_000),
+<<<<<<< HEAD
+=======
+            Self::SixPointOneTerra => Some(128_000),
+>>>>>>> release/v1.17.2
         }
     }
 
@@ -303,7 +332,12 @@ impl Model {
             | Self::SixAstra
             | Self::SixSol
             | Self::SixLuna
+<<<<<<< HEAD
             | Self::SixPointOneSol => Some(ReasoningEffort::Medium),
+=======
+            | Self::SixPointOneSol
+            | Self::SixPointOneTerra => Some(ReasoningEffort::Medium),
+>>>>>>> release/v1.17.2
             _ => None,
         }
     }
@@ -354,7 +388,12 @@ impl Model {
             | Self::FivePointSixTerra
             | Self::FivePointSixLuna
             | Self::SixSol
+<<<<<<< HEAD
             | Self::SixLuna => &[
+=======
+            | Self::SixLuna
+            | Self::SixPointOneTerra => &[
+>>>>>>> release/v1.17.2
                 ReasoningEffort::None,
                 ReasoningEffort::Low,
                 ReasoningEffort::Medium,
@@ -419,6 +458,10 @@ impl Model {
             | Self::SixSol
             | Self::SixLuna
             | Self::SixPointOneSol
+<<<<<<< HEAD
+=======
+            | Self::SixPointOneTerra
+>>>>>>> release/v1.17.2
             | Self::FiveNano => true,
             Self::O3 | Model::Custom { .. } => false,
         }
@@ -453,7 +496,12 @@ impl Model {
             | Self::SixAstra
             | Self::SixSol
             | Self::SixLuna
+<<<<<<< HEAD
             | Self::SixPointOneSol => true,
+=======
+            | Self::SixPointOneSol
+            | Self::SixPointOneTerra => true,
+>>>>>>> release/v1.17.2
             Self::Four
             | Self::FourOmniMini
             | Self::O3
@@ -464,6 +512,15 @@ impl Model {
             | Self::FivePointTwo
             | Self::Custom { .. } => false,
         }
+    }
+
+    /// Whether the OpenAI Responses API offers Ultrafast for this model.
+    pub fn supports_ultrafast(&self) -> bool {
+        self.uses_responses_api()
+            && matches!(
+                self.id(),
+                "gpt-6.2-astra" | "gpt-6.2-sol" | "gpt-6-astra" | "gpt-6.1-sol"
+            )
     }
 
     /// Whether OpenAI's Priority processing tier is available for this model.
@@ -487,7 +544,12 @@ impl Model {
             | Self::SixAstra
             | Self::SixSol
             | Self::SixLuna
+<<<<<<< HEAD
             | Self::SixPointOneSol => true,
+=======
+            | Self::SixPointOneSol
+            | Self::SixPointOneTerra => true,
+>>>>>>> release/v1.17.2
             Self::Four
             | Self::FiveNano
             | Self::FivePointFourNano
@@ -774,6 +836,7 @@ pub enum ServiceTier {
     Scale,
     #[serde(alias = "fast")]
     Priority,
+    Ultrafast,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -789,7 +852,6 @@ pub enum ToolChoice {
 #[derive(Clone, Deserialize, Serialize, Debug)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ToolDefinition {
-    #[allow(dead_code)]
     Function { function: FunctionDefinition },
 }
 
@@ -1140,7 +1202,10 @@ pub async fn stream_completion(
     api_key: &str,
     request: Request,
     extra_headers: &CustomHeaders,
-) -> Result<BoxStream<'static, Result<ResponseStreamEvent>>, RequestError> {
+) -> Result<
+    BoxStream<'static, Result<ResponseStreamEvent, LanguageModelCompletionError>>,
+    RequestError,
+> {
     let events = stream_chat_completion(
         client,
         provider_name,
@@ -1159,7 +1224,11 @@ pub async fn stream_completion(
                 let value = match event {
                     Ok(ChatCompletionStreamEvent::Data(value)) => value,
                     Ok(ChatCompletionStreamEvent::Done) => return None,
+<<<<<<< HEAD
                     Err(error) => return Some(Err(anyhow!(error))),
+=======
+                    Err(error) => return Some(Err(error.into())),
+>>>>>>> release/v1.17.2
                 };
                 match serde_json::from_str::<ResponseStreamResult>(value.get()) {
                     Ok(ResponseStreamResult::Ok(response)) => Some(Ok(response)),
@@ -1170,6 +1239,7 @@ pub async fn stream_completion(
                             None,
                             &error.message,
                         );
+<<<<<<< HEAD
                         Some(Err(anyhow!(
                             language_model_core::LanguageModelCompletionError::from_provider_response(
                                 provider_name,
@@ -1179,6 +1249,15 @@ pub async fn stream_completion(
                                 None,
                                 category,
                             )
+=======
+                        Some(Err(LanguageModelCompletionError::from_provider_response(
+                            provider_name,
+                            None,
+                            error.code.or(error.error_type),
+                            error.message,
+                            None,
+                            category,
+>>>>>>> release/v1.17.2
                         )))
                     }
                     Err(error) => {
@@ -1188,7 +1267,14 @@ pub async fn stream_completion(
                             error,
                             value,
                         );
+<<<<<<< HEAD
                         Some(Err(anyhow!(error)))
+=======
+                        Some(Err(LanguageModelCompletionError::DeserializeResponse {
+                            provider: provider_name,
+                            error,
+                        }))
+>>>>>>> release/v1.17.2
                     }
                 }
             }

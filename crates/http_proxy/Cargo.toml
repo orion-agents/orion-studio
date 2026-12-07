@@ -11,6 +11,7 @@ workspace = true
 [lib]
 path = "src/http_proxy.rs"
 doctest = false
+<<<<<<< HEAD
 
 [features]
 # Compiles in the `ZED_SANDBOX_PROXY_ALLOW_LOCAL_IPS` escape hatch that lets the
@@ -20,6 +21,8 @@ doctest = false
 # tests, whose echo servers live on the VM's private network. Enabled only via
 # `sandbox/nixos-test` when building `bwrap_test_helper`.
 nixos-integration-tests = []
+=======
+>>>>>>> release/v1.17.2
 
 [dependencies]
 anyhow.workspace = true

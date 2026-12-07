@@ -164,6 +164,13 @@ impl EditorconfigStore {
         }
     }
 
+    pub(crate) fn has_worktree_state(&self, root_id: WorktreeId) -> bool {
+        self.worktree_state.contains_key(&root_id)
+            || self
+                .local_external_config_discovery_tasks
+                .contains_key(&root_id)
+    }
+
     fn internal_configs(
         &self,
         root_id: WorktreeId,
@@ -420,12 +427,115 @@ impl EditorconfigStore {
             .collect();
         (worktree_ids, external_paths, watcher_paths)
     }
+}
 
-    pub fn external_config_paths_for_worktree(&self, worktree_id: WorktreeId) -> Vec<Arc<Path>> {
-        self.worktree_state
-            .get(&worktree_id)
-            .map(|state| state.external_config_paths.iter().cloned().collect())
-            .unwrap_or_default()
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_properties_resolution_and_updates() {
+        let mut store = EditorconfigStore::default();
+        let worktree_id = WorktreeId::from_usize(1);
+        let root = LocalSettingsPath::InWorktree(Arc::from(RelPath::empty()));
+        let file_path = RelPath::from_unix_str("src/main.rs").unwrap();
+
+        assert_eq!(store.properties(worktree_id, file_path), None);
+
+        store
+            .set_configs(
+                worktree_id,
+                root.clone(),
+                Some("root = true\n\n[*]\nindent_size = 4\n"),
+            )
+            .unwrap();
+        let properties = store.properties(worktree_id, file_path).unwrap();
+        assert_eq!(
+            properties.get::<IndentSize>().ok(),
+            Some(IndentSize::Value(4))
+        );
+
+        store
+            .set_configs(
+                worktree_id,
+                root.clone(),
+                Some("root = true\n\n[*]\nindent_size = 8\n"),
+            )
+            .unwrap();
+        let properties = store.properties(worktree_id, file_path).unwrap();
+        assert_eq!(
+            properties.get::<IndentSize>().ok(),
+            Some(IndentSize::Value(8))
+        );
+
+        store.set_configs(worktree_id, root, None).unwrap();
+        assert_eq!(store.properties(worktree_id, file_path), None);
+    }
+
+    #[test]
+    fn test_nested_config_overrides_and_irrelevant_keys() {
+        let mut store = EditorconfigStore::default();
+        let worktree_id = WorktreeId::from_usize(1);
+        let file_path = RelPath::from_unix_str("src/main.rs").unwrap();
+
+        store
+            .set_configs(
+                worktree_id,
+                LocalSettingsPath::InWorktree(Arc::from(RelPath::empty())),
+                Some(
+                    "root = true\n\n[*]\nindent_size = 4\nmax_line_length = 100\ncurly_bracket_next_line = true\n",
+                ),
+            )
+            .unwrap();
+        store
+            .set_configs(
+                worktree_id,
+                LocalSettingsPath::InWorktree(Arc::from(RelPath::from_unix_str("src").unwrap())),
+                Some("[*.rs]\nindent_size = 2\n"),
+            )
+            .unwrap();
+
+        let properties = store.properties(worktree_id, file_path).unwrap();
+        assert_eq!(
+            properties.get::<IndentSize>().ok(),
+            Some(IndentSize::Value(2))
+        );
+        assert_eq!(
+            properties.get::<MaxLineLen>().ok(),
+            Some(MaxLineLen::Value(100))
+        );
+        assert_eq!(
+            properties
+                .get_raw_for_key("curly_bracket_next_line")
+                .into_option(),
+            None
+        );
+
+        let other_file = RelPath::from_unix_str("src/main.js").unwrap();
+        let properties = store.properties(worktree_id, other_file).unwrap();
+        assert_eq!(
+            properties.get::<IndentSize>().ok(),
+            Some(IndentSize::Value(4))
+        );
+    }
+
+    #[test]
+    fn test_no_properties_after_worktree_removal() {
+        let mut store = EditorconfigStore::default();
+        let worktree_id = WorktreeId::from_usize(1);
+        let file_path = RelPath::from_unix_str("src/main.rs").unwrap();
+
+        store
+            .set_configs(
+                worktree_id,
+                LocalSettingsPath::InWorktree(Arc::from(RelPath::empty())),
+                Some("root = true\n\n[*]\nindent_size = 4\n"),
+            )
+            .unwrap();
+        assert!(store.properties(worktree_id, file_path).is_some());
+
+        store.remove_for_worktree(worktree_id);
+        assert_eq!(store.properties(worktree_id, file_path), None);
     }
 }
 

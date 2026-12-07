@@ -330,7 +330,12 @@ mod tests {
             .split_whitespace()
             .map(|keystroke| {
                 KeybindingKeystroke::from_keystroke(
+<<<<<<< HEAD
                     Keystroke::parse(keystroke).expect("valid test keystroke"),
+=======
+                    Keystroke::parse_with_os(keystroke, gpui::OperatingSystem::Mac)
+                        .expect("valid test keystroke"),
+>>>>>>> release/v1.17.2
                 )
             })
             .collect()
@@ -355,7 +360,11 @@ mod tests {
         binding
             .keystrokes
             .iter()
+<<<<<<< HEAD
             .map(|keystroke| keystroke.inner().unparse())
+=======
+            .map(|keystroke| keystroke.inner().unparse(gpui::OperatingSystem::Mac))
+>>>>>>> release/v1.17.2
             .collect()
     }
 
@@ -483,7 +492,11 @@ mod tests {
                     ),
                     true,
                     None,
+<<<<<<< HEAD
                     cx.keyboard_mapper().as_ref(),
+=======
+                    cx,
+>>>>>>> release/v1.17.2
                 )
                 .expect("user binding with key equivalents")
                 .with_meta(KeybindSource::User.meta()),

@@ -6,7 +6,10 @@ use extension::{ExtensionHostProxy, ExtensionThemeProxy};
 use fs::Fs;
 use gpui::{App, BackgroundExecutor, SharedString, Task};
 use theme::ThemeRegistry;
+<<<<<<< HEAD
 use theme_settings;
+=======
+>>>>>>> release/v1.17.2
 
 pub fn init(
     extension_host_proxy: Arc<ExtensionHostProxy>,

@@ -12,7 +12,15 @@ workspace = true
 path = "src/credentials_provider.rs"
 test = false
 doctest = false
+<<<<<<< HEAD
+=======
+
+[features]
+test-support = ["dep:futures", "dep:parking_lot"]
+>>>>>>> release/v1.17.2
 
 [dependencies]
 anyhow.workspace = true
+futures = { workspace = true, optional = true }
 gpui.workspace = true
+parking_lot = { workspace = true, optional = true }

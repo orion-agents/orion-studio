@@ -4,6 +4,12 @@ version = "0.1.0"
 edition.workspace = true
 publish.workspace = true
 license = "Apache-2.0"
+<<<<<<< HEAD
+=======
+
+[lints]
+workspace = true
+>>>>>>> release/v1.17.2
 
 [lib]
 proc-macro = true

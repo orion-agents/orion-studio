@@ -18,10 +18,7 @@ use language::{
     language_settings::LanguageSettings,
 };
 use lsp::{LanguageServerId, LanguageServerName};
-use paths::{
-    debug_task_file_name, local_settings_folder_name, local_settings_folder_name_legacy,
-    local_vscode_folder_name, task_file_name,
-};
+use paths::{debug_task_file_name, task_file_name};
 use settings::{InvalidSettingsError, parse_json_with_comments};
 use task::{
     DebugScenario, ResolvedTask, SharedTaskContext, TaskContext, TaskHook, TaskId, TaskTemplate,
@@ -45,6 +42,7 @@ pub struct DebugScenarioContext {
 /// Inventory tracks available tasks for a given project.
 pub struct Inventory {
     last_scheduled_tasks: VecDeque<(TaskSourceKind, ResolvedTask)>,
+    last_scheduled_task_id: Option<TaskId>,
     last_scheduled_scenarios: VecDeque<(DebugScenario, DebugScenarioContext)>,
     templates_from_settings: InventoryFor<TaskTemplate>,
     scenarios_from_settings: InventoryFor<DebugScenario>,
@@ -54,6 +52,7 @@ impl std::fmt::Debug for Inventory {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Inventory")
             .field("last_scheduled_tasks", &self.last_scheduled_tasks)
+            .field("last_scheduled_task_id", &self.last_scheduled_task_id)
             .field("last_scheduled_scenarios", &self.last_scheduled_scenarios)
             .field("templates_from_settings", &self.templates_from_settings)
             .field("scenarios_from_settings", &self.scenarios_from_settings)
@@ -78,41 +77,6 @@ impl InventoryContents for DebugScenario {
     const LABEL: &'static str = "debug scenarios";
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum ProjectConfigDirectoryKind {
-    VsCode,
-    LegacyZed,
-    Orion,
-}
-
-fn project_config_directory(directory: &RelPath) -> Option<(ProjectConfigDirectoryKind, &RelPath)> {
-    let kind = match directory.file_name()? {
-        name if name == local_settings_folder_name() => ProjectConfigDirectoryKind::Orion,
-        name if name == local_settings_folder_name_legacy() => {
-            ProjectConfigDirectoryKind::LegacyZed
-        }
-        name if name == local_vscode_folder_name() => ProjectConfigDirectoryKind::VsCode,
-        _ => return None,
-    };
-
-    Some((kind, directory.parent().unwrap_or(RelPath::empty())))
-}
-
-fn project_config_source_is_shadowed<'a>(
-    directory: &RelPath,
-    mut directories: impl Iterator<Item = &'a RelPath>,
-) -> bool {
-    let Some((kind, scope)) = project_config_directory(directory) else {
-        return false;
-    };
-
-    directories.any(|candidate| {
-        project_config_directory(candidate).is_some_and(|(candidate_kind, candidate_scope)| {
-            candidate_scope == scope && candidate_kind > kind
-        })
-    })
-}
-
 #[derive(Debug)]
 struct InventoryFor<T> {
     global: HashMap<PathBuf, Vec<T>>,
@@ -125,18 +89,18 @@ impl<T: InventoryContents> InventoryFor<T> {
         worktree: WorktreeId,
     ) -> impl '_ + Iterator<Item = (TaskSourceKind, T)> {
         let worktree_dirs = self.worktree.get(&worktree);
+        let has_zed_dir = worktree_dirs
+            .map(|dirs| {
+                dirs.keys()
+                    .any(|dir| dir.file_name().is_some_and(|name| name == ".zed"))
+            })
+            .unwrap_or(false);
 
         worktree_dirs
             .into_iter()
             .flatten()
             .filter(move |(directory, _)| {
-                !project_config_source_is_shadowed(
-                    directory,
-                    worktree_dirs
-                        .into_iter()
-                        .flatten()
-                        .map(|(directory, _)| directory.as_ref()),
-                )
+                !(has_zed_dir && directory.file_name().is_some_and(|name| name == ".vscode"))
             })
             .flat_map(|(directory, templates)| {
                 templates.iter().map(move |template| (directory, template))
@@ -185,7 +149,7 @@ impl<T> Default for InventoryFor<T> {
 pub enum TaskSourceKind {
     /// bash-like commands spawned by users, not associated with any path
     UserInput,
-    /// Tasks from an Orion project configuration file or a legacy fallback.
+    /// Tasks from the worktree's .zed/task.json
     Worktree {
         id: WorktreeId,
         directory_in_worktree: Arc<RelPath>,
@@ -232,6 +196,54 @@ impl TaskContexts {
             })
     }
 
+    /// Returns the first context, in the task picker's order of preference, in which the task resolves.
+    pub fn context_for_task(
+        &self,
+        kind: &TaskSourceKind,
+        template: &TaskTemplate,
+    ) -> Option<&TaskContext> {
+        let id_base = kind.to_id_base();
+        self.contexts_for_source(kind)
+            .find(|&context| template.resolve_task(&id_base, context).is_some())
+    }
+
+    pub fn resolve_task(
+        &self,
+        kind: &TaskSourceKind,
+        template: &TaskTemplate,
+    ) -> Option<ResolvedTask> {
+        let id_base = kind.to_id_base();
+        self.contexts_for_source(kind)
+            .find_map(|context| template.resolve_task(&id_base, context))
+            .or_else(|| template.resolve_task(&id_base, &TaskContext::default()))
+    }
+
+    /// Worktree tasks are only resolved with contexts of their own worktree, so that an active item
+    /// from an unrelated (e.g. invisible or single-file) worktree does not affect their variables.
+    fn contexts_for_source(&self, kind: &TaskSourceKind) -> impl Iterator<Item = &TaskContext> {
+        let source_worktree = match kind {
+            TaskSourceKind::Worktree { id, .. } => Some(*id),
+            _ => None,
+        };
+
+        let item_context = self
+            .active_item_context
+            .as_ref()
+            .filter(|(worktree_id, _, _)| {
+                source_worktree.is_none() || *worktree_id == source_worktree
+            })
+            .map(|(_, _, context)| context);
+
+        let worktree_context = match source_worktree {
+            Some(worktree_id) => self.task_context_for_worktree_id(worktree_id),
+            None => self
+                .active_worktree_context
+                .as_ref()
+                .map(|(_, context)| context),
+        };
+        item_context.into_iter().chain(worktree_context)
+    }
+
     pub fn location(&self) -> Option<&Location> {
         self.active_item_context
             .as_ref()
@@ -268,44 +280,9 @@ impl TaskContexts {
     /// Re-resolves a previously resolved task against the current contexts, so that
     /// any context-dependent variables (e.g. the active file or selection) reflect the
     /// editor's current state rather than the state from when the task was first run.
-    ///
-    /// For worktree tasks the search is scoped to the task's own worktree; other tasks
-    /// fall back through the active item, active worktree, and finally an empty context.
     /// If none of the contexts resolve, the original `resolved_task` is returned unchanged.
     fn reresolve_task(&self, kind: &TaskSourceKind, resolved_task: &ResolvedTask) -> ResolvedTask {
-        let id_base = kind.to_id_base();
-        let task = resolved_task.original_task();
-
-        let candidate_contexts: Vec<Option<&TaskContext>> = match kind {
-            TaskSourceKind::Worktree { id, .. } => vec![
-                self.active_item_context
-                    .as_ref()
-                    .filter(|(worktree_id, _, _)| worktree_id.as_ref() == Some(id))
-                    .map(|(_, _, context)| context),
-                self.active_worktree_context
-                    .as_ref()
-                    .filter(|(worktree_id, _)| worktree_id == id)
-                    .map(|(_, context)| context),
-                self.other_worktree_contexts
-                    .iter()
-                    .find(|(worktree_id, _)| worktree_id == id)
-                    .map(|(_, context)| context),
-            ],
-            _ => vec![
-                self.active_item_context
-                    .as_ref()
-                    .map(|(_, _, context)| context),
-                self.active_worktree_context
-                    .as_ref()
-                    .map(|(_, context)| context),
-            ],
-        };
-
-        candidate_contexts
-            .into_iter()
-            .flatten()
-            .find_map(|context| task.resolve_task(&id_base, context))
-            .or_else(|| task.resolve_task(&id_base, &TaskContext::default()))
+        self.resolve_task(kind, resolved_task.original_task())
             .unwrap_or_else(|| resolved_task.clone())
     }
 }
@@ -337,6 +314,7 @@ impl Inventory {
     pub fn new(cx: &mut App) -> Entity<Self> {
         cx.new(|_| Self {
             last_scheduled_tasks: VecDeque::default(),
+            last_scheduled_task_id: None,
             last_scheduled_scenarios: VecDeque::default(),
             templates_from_settings: InventoryFor::default(),
             scenarios_from_settings: InventoryFor::default(),
@@ -532,7 +510,16 @@ impl Inventory {
         });
         let buffer = location.map(|location| location.buffer.clone());
 
-        let worktree_task_sources = &self.templates_from_settings.worktree;
+        let worktrees_with_zed_tasks: HashSet<WorktreeId> = self
+            .templates_from_settings
+            .worktree
+            .iter()
+            .filter(|(_, dirs)| {
+                dirs.keys()
+                    .any(|dir| dir.file_name().is_some_and(|name| name == ".zed"))
+            })
+            .map(|(id, _)| *id)
+            .collect();
 
         let mut task_labels_to_ids = HashMap::<String, HashSet<TaskId>>::default();
         let mut lru_score = 0_u32;
@@ -549,12 +536,8 @@ impl Inventory {
                     ..
                 } = task_kind
                 {
-                    !worktree_task_sources.get(id).is_some_and(|directories| {
-                        project_config_source_is_shadowed(
-                            dir,
-                            directories.keys().map(|directory| directory.as_ref()),
-                        )
-                    })
+                    !(worktrees_with_zed_tasks.contains(id)
+                        && dir.file_name().is_some_and(|name| name == ".vscode"))
                 } else {
                     true
                 }
@@ -625,50 +608,10 @@ impl Inventory {
                 .chain(global_tasks);
 
             let new_resolved_tasks = worktree_tasks
-                .flat_map(|(kind, task)| {
-                    let id_base = kind.to_id_base();
-
-                    if let TaskSourceKind::Worktree { id, .. } = &kind {
-                        None.or_else(|| {
-                            let (_, _, item_context) =
-                                task_contexts.active_item_context.as_ref().filter(
-                                    |(worktree_id, _, _)| Some(id) == worktree_id.as_ref(),
-                                )?;
-                            task.resolve_task(&id_base, item_context)
-                        })
-                        .or_else(|| {
-                            let (_, worktree_context) = task_contexts
-                                .active_worktree_context
-                                .as_ref()
-                                .filter(|(worktree_id, _)| id == worktree_id)?;
-                            task.resolve_task(&id_base, worktree_context)
-                        })
-                        .or_else(|| {
-                            if let TaskSourceKind::Worktree { id, .. } = &kind {
-                                let worktree_context = task_contexts
-                                    .other_worktree_contexts
-                                    .iter()
-                                    .find(|(worktree_id, _)| worktree_id == id)
-                                    .map(|(_, context)| context)?;
-                                task.resolve_task(&id_base, worktree_context)
-                            } else {
-                                None
-                            }
-                        })
-                    } else {
-                        None.or_else(|| {
-                            let (_, _, item_context) =
-                                task_contexts.active_item_context.as_ref()?;
-                            task.resolve_task(&id_base, item_context)
-                        })
-                        .or_else(|| {
-                            let (_, worktree_context) =
-                                task_contexts.active_worktree_context.as_ref()?;
-                            task.resolve_task(&id_base, worktree_context)
-                        })
-                    }
-                    .or_else(|| task.resolve_task(&id_base, &TaskContext::default()))
-                    .map(move |resolved_task| (kind.clone(), resolved_task, not_used_score))
+                .filter_map(|(kind, task)| {
+                    task_contexts
+                        .resolve_task(&kind, &task)
+                        .map(move |resolved_task| (kind, resolved_task, not_used_score))
                 })
                 .filter(|(_, resolved_task, _)| {
                     match task_labels_to_ids.entry(resolved_task.resolved_label.clone()) {
@@ -702,7 +645,10 @@ impl Inventory {
                 .find(|(_, task)| &task.id == task_id)
                 .cloned()
         } else {
-            self.last_scheduled_tasks.back().cloned()
+            self.last_scheduled_tasks
+                .back()
+                .filter(|(_, task)| Some(&task.id) == self.last_scheduled_task_id.as_ref())
+                .cloned()
         }
     }
 
@@ -712,6 +658,7 @@ impl Inventory {
         task_source_kind: TaskSourceKind,
         resolved_task: ResolvedTask,
     ) {
+        self.last_scheduled_task_id = Some(resolved_task.id.clone());
         self.last_scheduled_tasks
             .push_back((task_source_kind, resolved_task));
         if self.last_scheduled_tasks.len() > 5_000 {
@@ -722,7 +669,16 @@ impl Inventory {
     /// Deletes a resolved task from history, using its id.
     /// A similar may still resurface in `used_and_current_resolved_tasks` when its [`TaskTemplate`] is resolved again.
     pub fn delete_previously_used(&mut self, id: &TaskId) {
+        let deleted_rerun_target = self
+            .last_scheduled_task(None)
+            .is_some_and(|(_, task)| &task.id == id);
         self.last_scheduled_tasks.retain(|(_, task)| &task.id != id);
+        if deleted_rerun_target {
+            self.last_scheduled_task_id = self
+                .last_scheduled_tasks
+                .back()
+                .map(|(_, task)| task.id.clone());
+        }
     }
 
     /// Returns global task templates with the provided tag.
@@ -762,6 +718,16 @@ impl Inventory {
             .collect()
     }
 
+    fn retain_unchanged_tasks(
+        &mut self,
+        is_updated_source: impl Fn(&TaskSourceKind) -> bool,
+        new_templates: &[TaskTemplate],
+    ) {
+        self.last_scheduled_tasks.retain(|(kind, task)| {
+            !is_updated_source(kind) || new_templates.contains(task.original_task())
+        });
+    }
+
     fn global_templates_from_settings(
         &self,
     ) -> impl '_ + Iterator<Item = (TaskSourceKind, TaskTemplate)> {
@@ -797,38 +763,14 @@ impl Inventory {
         location: TaskSettingsLocation<'_>,
         raw_tasks_json: Option<&str>,
     ) -> Result<(), InvalidSettingsError> {
-        let (source_file_present, raw_tasks_json) = match raw_tasks_json {
-            Some(raw_tasks_json) => (true, raw_tasks_json),
-            None => (false, "[]"),
-        };
-        let raw_tasks = match parse_json_with_comments::<Vec<serde_json::Value>>(raw_tasks_json) {
+        let raw_tasks = match parse_json_with_comments::<Vec<serde_json::Value>>(
+            raw_tasks_json.unwrap_or("[]"),
+        ) {
             Ok(tasks) => tasks,
             Err(e) => {
-                if source_file_present
-                    && let TaskSettingsLocation::Worktree(settings_location) = &location
-                {
-                    self.templates_from_settings
-                        .worktree
-                        .entry(settings_location.worktree_id)
-                        .or_default()
-                        .insert(Arc::from(settings_location.path), Vec::new());
-                    self.last_scheduled_tasks.retain(|(kind, _)| {
-                        if let TaskSourceKind::Worktree {
-                            directory_in_worktree,
-                            id,
-                            ..
-                        } = kind
-                        {
-                            *id != settings_location.worktree_id
-                                || directory_in_worktree.as_ref() != settings_location.path
-                        } else {
-                            true
-                        }
-                    });
-                }
                 return Err(InvalidSettingsError::Tasks {
-                    path: match &location {
-                        TaskSettingsLocation::Global(path) => path.to_path_buf(),
+                    path: match location {
+                        TaskSettingsLocation::Global(path) => path.to_owned(),
                         TaskSettingsLocation::Worktree(settings_location) => {
                             settings_location.path.as_std_path().join(task_file_name())
                         }
@@ -864,49 +806,55 @@ impl Inventory {
             Some(template)
         });
 
-        let parsed_templates = &mut self.templates_from_settings;
+        let new_templates = new_templates.collect::<Vec<_>>();
         match location {
             TaskSettingsLocation::Global(path) => {
-                parsed_templates
+                self.retain_unchanged_tasks(
+                    |kind| {
+                        if let TaskSourceKind::AbsPath { abs_path, .. } = kind {
+                            abs_path == path
+                        } else {
+                            false
+                        }
+                    },
+                    &new_templates,
+                );
+                self.templates_from_settings
                     .global
                     .entry(path.to_owned())
-                    .insert_entry(new_templates.collect());
-                self.last_scheduled_tasks.retain(|(kind, _)| {
-                    if let TaskSourceKind::AbsPath { abs_path, .. } = kind {
-                        abs_path != path
-                    } else {
-                        true
-                    }
-                });
+                    .insert_entry(new_templates);
             }
             TaskSettingsLocation::Worktree(location) => {
-                let new_templates = new_templates.collect::<Vec<_>>();
-                if source_file_present {
-                    parsed_templates
-                        .worktree
-                        .entry(location.worktree_id)
-                        .or_default()
-                        .insert(Arc::from(location.path), new_templates);
-                } else {
+                self.retain_unchanged_tasks(
+                    |kind| {
+                        if let TaskSourceKind::Worktree {
+                            directory_in_worktree,
+                            id,
+                            ..
+                        } = kind
+                        {
+                            *id == location.worktree_id
+                                && directory_in_worktree.as_ref() == location.path
+                        } else {
+                            false
+                        }
+                    },
+                    &new_templates,
+                );
+                let parsed_templates = &mut self.templates_from_settings;
+                if new_templates.is_empty() {
                     if let Some(worktree_tasks) =
                         parsed_templates.worktree.get_mut(&location.worktree_id)
                     {
                         worktree_tasks.remove(location.path);
                     }
+                } else {
+                    parsed_templates
+                        .worktree
+                        .entry(location.worktree_id)
+                        .or_default()
+                        .insert(Arc::from(location.path), new_templates);
                 }
-                self.last_scheduled_tasks.retain(|(kind, _)| {
-                    if let TaskSourceKind::Worktree {
-                        directory_in_worktree,
-                        id,
-                        ..
-                    } = kind
-                    {
-                        *id != location.worktree_id
-                            || directory_in_worktree.as_ref() != location.path
-                    } else {
-                        true
-                    }
-                });
             }
         }
 
@@ -934,25 +882,14 @@ impl Inventory {
         location: TaskSettingsLocation<'_>,
         raw_tasks_json: Option<&str>,
     ) -> Result<(), InvalidSettingsError> {
-        let (source_file_present, raw_tasks_json) = match raw_tasks_json {
-            Some(raw_tasks_json) => (true, raw_tasks_json),
-            None => (false, "[]"),
-        };
-        let raw_tasks = match parse_json_with_comments::<Vec<serde_json::Value>>(raw_tasks_json) {
+        let raw_tasks = match parse_json_with_comments::<Vec<serde_json::Value>>(
+            raw_tasks_json.unwrap_or("[]"),
+        ) {
             Ok(tasks) => tasks,
             Err(e) => {
-                if source_file_present
-                    && let TaskSettingsLocation::Worktree(settings_location) = &location
-                {
-                    self.scenarios_from_settings
-                        .worktree
-                        .entry(settings_location.worktree_id)
-                        .or_default()
-                        .insert(Arc::from(settings_location.path), Vec::new());
-                }
                 return Err(InvalidSettingsError::Debug {
-                    path: match &location {
-                        TaskSettingsLocation::Global(path) => path.to_path_buf(),
+                    path: match location {
+                        TaskSettingsLocation::Global(path) => path.to_owned(),
                         TaskSettingsLocation::Worktree(settings_location) => settings_location
                             .path
                             .as_std_path()
@@ -990,54 +927,36 @@ impl Inventory {
             }
             TaskSettingsLocation::Worktree(location) => {
                 previously_existing_scenarios = parsed_scenarios
-                    .worktree
-                    .get(&location.worktree_id)
-                    .and_then(|scenarios| scenarios.get(location.path))
-                    .into_iter()
-                    .flatten()
-                    .map(|scenario| scenario.label.clone())
+                    .worktree_scenarios(location.worktree_id)
+                    .map(|(_, scenario)| scenario.label)
                     .collect::<HashSet<_>>();
 
-                if source_file_present {
-                    parsed_scenarios
-                        .worktree
-                        .entry(location.worktree_id)
-                        .or_default()
-                        .insert(Arc::from(location.path), new_templates);
-                } else {
+                if new_templates.is_empty() {
                     if let Some(worktree_tasks) =
                         parsed_scenarios.worktree.get_mut(&location.worktree_id)
                     {
                         worktree_tasks.remove(location.path);
                     }
+                } else {
+                    parsed_scenarios
+                        .worktree
+                        .entry(location.worktree_id)
+                        .or_default()
+                        .insert(Arc::from(location.path), new_templates);
                 }
             }
         }
-        let source_is_shadowed = match &location {
-            TaskSettingsLocation::Global(_) => false,
-            TaskSettingsLocation::Worktree(location) => parsed_scenarios
-                .worktree
-                .get(&location.worktree_id)
-                .is_some_and(|scenarios| {
-                    project_config_source_is_shadowed(
-                        location.path,
-                        scenarios.keys().map(|directory| directory.as_ref()),
-                    )
-                }),
-        };
-        if !source_is_shadowed {
-            self.last_scheduled_scenarios.retain_mut(|(scenario, _)| {
-                if !previously_existing_scenarios.contains(&scenario.label) {
-                    return true;
-                }
-                if let Some(new_definition) = new_definitions.remove(&scenario.label) {
-                    *scenario = new_definition;
-                    true
-                } else {
-                    false
-                }
-            });
-        }
+        self.last_scheduled_scenarios.retain_mut(|(scenario, _)| {
+            if !previously_existing_scenarios.contains(&scenario.label) {
+                return true;
+            }
+            if let Some(new_definition) = new_definitions.remove(&scenario.label) {
+                *scenario = new_definition;
+                true
+            } else {
+                false
+            }
+        });
 
         Ok(())
     }
@@ -1151,12 +1070,14 @@ impl ContextProvider for BasicContextProvider {
                     .worktree_for_id(worktree_id, cx)
             });
 
-        if let Some(worktree) = worktree {
+        if let Some(worktree) = worktree
+            && let Some(worktree_root) = worktree.read(cx).root_dir()
+        {
             let worktree = worktree.read(cx);
             let path_style = worktree.path_style();
             task_variables.insert(
                 VariableName::WorktreeRoot,
-                worktree.abs_path().to_string_lossy().into_owned(),
+                worktree_root.to_string_lossy().into_owned(),
             );
             if let Some(current_file) = current_file.as_ref() {
                 let relative_path = current_file.path();
@@ -1237,30 +1158,6 @@ impl ContextProvider for ContextProviderWithTasks {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use util::rel_path::rel_path;
-
-    #[test]
-    fn project_config_source_precedence_is_scope_local() {
-        let root_sources = [rel_path(".orion"), rel_path(".zed"), rel_path(".vscode")];
-        assert!(!project_config_source_is_shadowed(
-            rel_path(".orion"),
-            root_sources.into_iter(),
-        ));
-        assert!(project_config_source_is_shadowed(
-            rel_path(".zed"),
-            root_sources.into_iter(),
-        ));
-        assert!(project_config_source_is_shadowed(
-            rel_path(".vscode"),
-            root_sources.into_iter(),
-        ));
-
-        let mixed_scopes = [rel_path(".orion"), rel_path("nested/.zed")];
-        assert!(!project_config_source_is_shadowed(
-            rel_path("nested/.zed"),
-            mixed_scopes.into_iter(),
-        ));
-    }
 
     fn context_with_greeting(value: &str) -> TaskContext {
         TaskContext {

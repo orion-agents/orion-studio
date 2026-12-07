@@ -4,10 +4,13 @@ use crate::{
     LanguageModelName, LanguageModelProvider, LanguageModelProviderId, LanguageModelProviderName,
     LanguageModelProviderState, LanguageModelRequest,
 };
+<<<<<<< HEAD
 use anyhow::anyhow;
+=======
+use anyhow::{Result, anyhow};
+>>>>>>> release/v1.17.2
 use futures::{FutureExt, channel::mpsc, future::BoxFuture, stream::StreamExt};
 use gpui::{App, AsyncApp, Entity, Task};
-use http_client::Result;
 use parking_lot::Mutex;
 use std::collections::VecDeque;
 
@@ -333,6 +336,7 @@ impl FakeProviderState {
             .unwrap();
     }
 }
+<<<<<<< HEAD
 
 #[derive(Debug, PartialEq)]
 pub struct ToolUseRequest {
@@ -341,3 +345,5 @@ pub struct ToolUseRequest {
     pub description: String,
     pub schema: serde_json::Value,
 }
+=======
+>>>>>>> release/v1.17.2

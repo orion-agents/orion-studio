@@ -285,15 +285,25 @@ impl ReleaseChannel {
         }
     }
 
-    /// Returns the application ID that's used by Wayland as application ID
-    /// and WM_CLASS on X11.
-    /// This also has to match the bundle identifier for Orion Studio on macOS.
+    /// Returns the platform-specific application ID for this release channel.
     pub fn app_id(&self) -> &'static str {
-        match self {
-            ReleaseChannel::Dev => "dev.orion.OrionStudio-Dev",
-            ReleaseChannel::Nightly => "dev.orion.OrionStudio-Nightly",
-            ReleaseChannel::Preview => "dev.orion.OrionStudio-Preview",
-            ReleaseChannel::Stable => "dev.orion.OrionStudio",
+        if cfg!(target_os = "windows") {
+            // Must match the AppUserModelID on the Windows installer's shortcuts.
+            match self {
+                ReleaseChannel::Dev => "OrionStudio-Dev",
+                ReleaseChannel::Nightly => "OrionStudio-Nightly",
+                ReleaseChannel::Preview => "OrionStudio-Preview",
+                ReleaseChannel::Stable => "OrionStudio-Stable",
+            }
+        } else {
+            // Used as the Wayland application ID and X11 WM_CLASS.
+            // Must also match the macOS bundle identifier.
+            match self {
+                ReleaseChannel::Dev => "dev.orion.OrionStudio-Dev",
+                ReleaseChannel::Nightly => "dev.orion.OrionStudio-Nightly",
+                ReleaseChannel::Preview => "dev.orion.OrionStudio-Preview",
+                ReleaseChannel::Stable => "dev.orion.OrionStudio",
+            }
         }
     }
 

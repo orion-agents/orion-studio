@@ -28,7 +28,10 @@ wasm-threads = ["dep:wasm_thread", "flume/spin"]
 [dependencies]
 async-task.workspace = true
 backtrace.workspace = true
+<<<<<<< HEAD
 chrono = { workspace = true, features = ["now", "wasmbind"] }
+=======
+>>>>>>> release/v1.17.2
 flume.workspace = true
 futures.workspace = true
 parking_lot.workspace = true

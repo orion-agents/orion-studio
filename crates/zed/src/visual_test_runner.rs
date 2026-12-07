@@ -3,8 +3,8 @@
 
 //! Visual Test Runner
 //!
-//! This binary runs visual regression tests for Orion Studio's UI. It captures screenshots
-//! of real Orion Studio windows and compares them against baseline images.
+//! This binary runs visual regression tests for Zed's UI. It captures screenshots
+//! of real Zed windows and compares them against baseline images.
 //!
 //! **Note: This tool is macOS-only** because it uses `VisualTestAppContext` which
 //! depends on the macOS Metal renderer for accurate screenshot capture.
@@ -25,19 +25,14 @@
 //! ## Usage
 //!
 //! Run the visual tests:
-//!   cargo run -p orion-studio --bin orion_studio_visual_test_runner --features visual-tests
-//!
-//! Run one group with a bundled theme:
-//!   VISUAL_TEST_THEME="One Dark" VISUAL_TEST_FILTER="project_panel" cargo run -p orion-studio --bin orion_studio_visual_test_runner --features visual-tests
+//!   cargo run -p zed --bin zed-visual-test-runner --features visual-tests
 //!
 //! Update baseline images (when UI intentionally changes):
-//!   UPDATE_BASELINE=1 cargo run -p orion-studio --bin orion_studio_visual_test_runner --features visual-tests
+//!   UPDATE_BASELINE=1 cargo run -p zed --bin zed-visual-test-runner --features visual-tests
 //!
 //! ## Environment Variables
 //!
-//!   UPDATE_BASELINE - Presence updates baseline images instead of comparing
-//!   VISUAL_TEST_THEME - Exact bundled theme display name; unset retains legacy behavior
-//!   VISUAL_TEST_FILTER - Substring matched to one visual test group or capture
+//!   UPDATE_BASELINE - Set to update baseline images instead of comparing
 //!   VISUAL_TEST_OUTPUT_DIR - Directory to save test output (default: target/visual_tests)
 
 // Stub main for non-macOS platforms
@@ -49,11 +44,10 @@ fn main() {
 
 #[cfg(target_os = "macos")]
 fn main() {
-    // Set the canonical stateless flag before any code reads the environment.
-    // The legacy flag keeps compatibility with subsystems that have not migrated yet.
+    // Set ZED_STATELESS early to prevent file system access to real config directories
+    // This must be done before any code accesses zed_env_vars::ZED_STATELESS
     // SAFETY: We're at the start of main(), before any threads are spawned
     unsafe {
-        std::env::set_var("ORION_STUDIO_STATELESS", "1");
         std::env::set_var("ZED_STATELESS", "1");
     }
 
@@ -61,14 +55,16 @@ fn main() {
         .filter_level(log::LevelFilter::Info)
         .init();
 
-    let update_baseline = std::env::var_os("UPDATE_BASELINE").is_some();
+    let update_baseline = std::env::var("UPDATE_BASELINE").is_ok();
 
-    // Keep the TempDir alive through runner shutdown so its project remains available to
-    // background worktree tasks. `finish_visual_test_context` drains those tasks before this
-    // scope ends, after which TempDir can safely remove the fixture.
+    // Create a temporary directory for test files
+    // Canonicalize the path to resolve symlinks (on macOS, /var -> /private/var)
+    // which prevents "path does not exist" errors during worktree scanning
+    // Use keep() to prevent auto-cleanup - background worktree tasks may still be running
+    // when tests complete, so we let the OS clean up temp directories on process exit
     let temp_dir = tempfile::tempdir().expect("Failed to create temp directory");
-    let canonical_temp = temp_dir
-        .path()
+    let temp_path = temp_dir.keep();
+    let canonical_temp = temp_path
         .canonicalize()
         .expect("Failed to canonicalize temp directory");
     let project_path = canonical_temp.join("project");
@@ -78,20 +74,17 @@ fn main() {
     create_test_files(&project_path);
 
     let test_result = std::panic::catch_unwind(|| run_visual_tests(project_path, update_baseline));
-    let cleanup_result = temp_dir.close();
 
-    if let Err(error) = &cleanup_result {
-        eprintln!("Visual test temporary directory cleanup failed: {error}");
-    }
+    // Note: We don't delete temp_path here because background worktree tasks may still
+    // be running. The directory will be cleaned up when the process exits or by the OS.
 
-    match (test_result, cleanup_result) {
-        (Ok(Ok(())), Ok(())) => {}
-        (Ok(Ok(())), Err(_)) => std::process::exit(1),
-        (Ok(Err(e)), _) => {
+    match test_result {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => {
             eprintln!("Visual tests failed: {}", e);
             std::process::exit(1);
         }
-        (Err(_), _) => {
+        Err(_) => {
             eprintln!("Visual tests panicked");
             std::process::exit(1);
         }
@@ -102,16 +95,17 @@ fn main() {
 #[cfg(target_os = "macos")]
 use {
     acp_thread::{AgentConnection, StubAgentConnection},
-    agent_client_protocol::schema::v1 as acp,
+    agent_client_protocol::v2::schema as acp_v2,
     agent_servers::{AgentServer, AgentServerDelegate},
     anyhow::{Context as _, Result},
     assets::Assets,
     editor::display_map::DisplayRow,
     feature_flags::FeatureFlagAppExt as _,
+    futures::FutureExt as _,
     git_ui::project_diff::ProjectDiff,
     gpui::{
-        App, AppContext as _, AssetSource as _, Bounds, Entity, KeyBinding, Modifiers,
-        VisualTestAppContext, WindowBounds, WindowHandle, WindowOptions, point, px, size,
+        App, AppContext as _, Bounds, Entity, KeyBinding, Modifiers, Render, VisualTestAppContext,
+        WindowBounds, WindowHandle, WindowOptions, point, px, size,
     },
     image::RgbaImage,
     project::{AgentId, Project},
@@ -122,13 +116,25 @@ use {
         any::Any,
         path::{Path, PathBuf},
         rc::Rc,
-        sync::{Arc, OnceLock},
+        sync::Arc,
         time::Duration,
     },
     util::ResultExt as _,
     workspace::{AppState, MultiWorkspace, Workspace},
     zed_actions::OpenSettingsAt,
 };
+
+#[cfg(target_os = "macos")]
+fn open_visual_window<V: Render + 'static>(
+    cx: &mut VisualTestAppContext,
+    options: WindowOptions,
+    build_root_view: impl FnOnce(&mut gpui::Window, &mut App) -> Entity<V> + 'static,
+) -> Result<WindowHandle<V>> {
+    let task = cx.update(|cx| cx.open_window(options, build_root_view));
+    cx.run_until_parked();
+    task.now_or_never()
+        .context("Window creation did not complete")?
+}
 
 // All macOS-specific constants grouped together
 #[cfg(target_os = "macos")]
@@ -138,7 +144,7 @@ mod constants {
     /// Baseline images are stored relative to this file
     pub const BASELINE_DIR: &str = "crates/zed/test_fixtures/visual_tests";
 
-    /// Embedded Orion Studio app icon for visual tests.
+    /// Embedded test image (Zed app icon) for visual tests.
     pub const EMBEDDED_TEST_IMAGE: &[u8] = include_bytes!("../resources/app-icon.png");
 
     /// Threshold for image comparison (0.0 to 1.0)
@@ -153,309 +159,13 @@ mod constants {
 use constants::*;
 
 #[cfg(target_os = "macos")]
-fn visual_test_filter() -> Result<Option<String>> {
-    match std::env::var("VISUAL_TEST_FILTER") {
-        Ok(filter) if filter.trim().is_empty() => Ok(None),
-        Ok(filter) => Ok(Some(filter.trim().to_string())),
-        Err(std::env::VarError::NotPresent) => Ok(None),
-        Err(std::env::VarError::NotUnicode(_)) => Err(anyhow::anyhow!(
-            "VISUAL_TEST_FILTER must contain valid Unicode"
-        )),
-    }
-}
-
-#[cfg(target_os = "macos")]
-static REQUESTED_VISUAL_TEST_THEME: OnceLock<Result<Option<String>, String>> = OnceLock::new();
-
-#[cfg(target_os = "macos")]
-fn visual_test_theme() -> Result<Option<String>> {
-    REQUESTED_VISUAL_TEST_THEME
-        .get_or_init(|| match std::env::var("VISUAL_TEST_THEME") {
-            Ok(theme_name) if theme_name.is_empty() => Err(
-                "VISUAL_TEST_THEME is set but empty; provide an exact bundled theme display name"
-                    .to_string(),
-            ),
-            Ok(theme_name) => Ok(Some(theme_name)),
-            Err(std::env::VarError::NotPresent) => Ok(None),
-            Err(std::env::VarError::NotUnicode(_)) => {
-                Err("VISUAL_TEST_THEME must contain valid Unicode".to_string())
-            }
-        })
-        .clone()
-        .map_err(anyhow::Error::msg)
-}
-
-#[cfg(target_os = "macos")]
-fn visual_test_group_name(test_name: &str) -> &str {
-    match test_name {
-        name if name.starts_with("agent_thread_with_image_") => "agent_thread_with_image",
-        name if name.starts_with("breakpoint_hover_") => "breakpoint_hover",
-        name if name.starts_with("diff_review_") => "diff_review_button",
-        name if name.starts_with("multi_workspace_sidebar_") => "multi_workspace_sidebar",
-        name if name.starts_with("settings_ui_") => "settings_ui",
-        name if name.starts_with("sidebar_") => "sidebar_duplicate_names",
-        "tool_permissions_test_rules" => "tool_permissions_settings",
-        _ => test_name,
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn visual_test_case_selected(test_name: &str, filter: Option<&str>) -> bool {
-    filter.is_none_or(|filter| {
-        test_name.contains(filter) || visual_test_group_name(test_name).contains(filter)
-    })
-}
-
-#[cfg(target_os = "macos")]
-struct LeakCheckedVisualTestContext {
-    context: VisualTestAppContext,
-    _entity_ref_counts: Box<dyn Any>,
-}
-
-#[cfg(target_os = "macos")]
-impl LeakCheckedVisualTestContext {
-    fn new(context: VisualTestAppContext) -> Self {
-        let entity_ref_counts = context.app.borrow().ref_counts_drop_handle();
-        Self {
-            context,
-            _entity_ref_counts: Box::new(entity_ref_counts),
-        }
-    }
-}
-
-#[cfg(target_os = "macos")]
-impl std::ops::Deref for LeakCheckedVisualTestContext {
-    type Target = VisualTestAppContext;
-
-    fn deref(&self) -> &Self::Target {
-        &self.context
-    }
-}
-
-#[cfg(target_os = "macos")]
-impl std::ops::DerefMut for LeakCheckedVisualTestContext {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.context
-    }
-}
-
-#[cfg(target_os = "macos")]
-const VISUAL_TEST_CASES: &[&str] = &[
-    "project_panel",
-    "workspace_with_editor",
-    "thread_item_branch_names",
-    "multi_workspace_sidebar_open",
-    "error_message_wrapping",
-    "agent_thread_with_image_collapsed",
-    "agent_thread_with_image_expanded",
-    "breakpoint_hover_none",
-    "breakpoint_hover_circle",
-    "breakpoint_hover_tooltip",
-    "diff_review_button_enabled",
-    "diff_review_button_disabled",
-    "diff_review_button_regular_editor",
-    "diff_review_overlay_shown",
-    "diff_review_overlay_with_text",
-    "diff_review_one_comment",
-    "diff_review_multiple_comments_expanded",
-    "diff_review_comments_collapsed",
-    "thread_item_icon_decorations",
-    "sidebar_two_projects_same_leaf_name",
-    "sidebar_three_projects_with_multi_worktree",
-    "tool_permissions_test_rules",
-    "settings_ui_no_auto_open",
-    "settings_ui_subpage_auto_open",
-];
-
-#[cfg(target_os = "macos")]
-fn visual_test_theme_loader(load_all_themes: bool) -> theme::LoadThemes {
-    if load_all_themes {
-        theme::LoadThemes::All(Box::new(Assets))
-    } else {
-        theme::LoadThemes::JustBase
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn validate_bundled_visual_test_theme(requested_theme_name: &str) -> Result<()> {
-    let assets = Assets;
-
-    for path in assets
-        .list("themes/")?
-        .into_iter()
-        .filter(|path| path.ends_with(".json"))
-    {
-        let bytes = assets
-            .load(&path)?
-            .with_context(|| format!("missing bundled theme asset {path}"))?;
-        let family: serde_json::Value = serde_json::from_slice(&bytes)
-            .with_context(|| format!("failed to parse bundled theme asset {path}"))?;
-        let contains_requested_theme = family
-            .get("themes")
-            .and_then(serde_json::Value::as_array)
-            .is_some_and(|themes| {
-                themes.iter().any(|theme| {
-                    theme.get("name").and_then(serde_json::Value::as_str)
-                        == Some(requested_theme_name)
-                })
-            });
-        if contains_requested_theme {
-            return Ok(());
-        }
-    }
-
-    Err(anyhow::anyhow!(
-        "VISUAL_TEST_THEME {:?} was not found among bundled themes",
-        requested_theme_name
-    ))
-}
-
-#[cfg(target_os = "macos")]
-fn activate_visual_test_theme(cx: &mut App, requested_theme_name: &str) -> Result<String> {
-    let registry = theme::ThemeRegistry::global(cx);
-    let selected_theme = registry.get(&requested_theme_name).map_err(|_| {
-        anyhow::anyhow!(
-            "VISUAL_TEST_THEME {:?} was not found among bundled themes",
-            requested_theme_name
-        )
-    })?;
-
-    let selected_appearance = selected_theme.appearance();
-    *theme::SystemAppearance::global_mut(cx) = theme::SystemAppearance(selected_appearance);
-    theme::GlobalTheme::update_theme(cx, selected_theme);
-
-    let active_theme_name = {
-        let active_theme = theme::GlobalTheme::theme(cx);
-        anyhow::ensure!(
-            active_theme.name.as_ref() == requested_theme_name
-                && active_theme.appearance() == selected_appearance,
-            "VISUAL_TEST_THEME {:?} was not activated with {:?} appearance; active theme is {:?} ({:?})",
-            requested_theme_name,
-            selected_appearance,
-            active_theme.name,
-            active_theme.appearance()
-        );
-        active_theme.name.to_string()
-    };
-    cx.refresh_windows();
-
-    Ok(active_theme_name)
-}
-
-#[cfg(target_os = "macos")]
-fn configure_visual_test_theme(cx: &mut App, requested_theme_name: Option<&str>) -> Result<()> {
-    let Some(requested_theme_name) = requested_theme_name else {
-        println!(
-            "Visual test theme: {} (configured default)",
-            theme::GlobalTheme::theme(cx).name
-        );
-        return Ok(());
-    };
-
-    let active_theme_name = activate_visual_test_theme(cx, requested_theme_name)?;
-    println!("Visual test theme: {active_theme_name}");
-    Ok(())
-}
-
-#[cfg(target_os = "macos")]
-fn active_visual_test_theme_name(cx: &mut VisualTestAppContext) -> Result<String> {
-    let (active_theme_name, active_appearance, system_appearance) = cx.update(|cx| {
-        let active_theme = theme::GlobalTheme::theme(cx);
-        (
-            active_theme.name.to_string(),
-            active_theme.appearance(),
-            theme::SystemAppearance::global(cx).0,
-        )
-    });
-
-    if let Some(requested_theme_name) = visual_test_theme()? {
-        anyhow::ensure!(
-            active_theme_name == requested_theme_name && active_appearance == system_appearance,
-            "VISUAL_TEST_THEME {:?} was replaced or has mismatched appearance; active theme is {:?} ({:?}), runner appearance is {:?}",
-            requested_theme_name,
-            active_theme_name,
-            active_appearance,
-            system_appearance
-        );
-    }
-
-    Ok(active_theme_name)
-}
-
-#[cfg(target_os = "macos")]
-fn theme_namespace(theme_name: &str) -> String {
-    let mut namespace = String::with_capacity("theme-".len() + theme_name.len() * 2);
-    namespace.push_str("theme-");
-    for byte in theme_name.as_bytes() {
-        namespace.push_str(&format!("{byte:02x}"));
-    }
-    namespace
-}
-
-#[cfg(target_os = "macos")]
-fn selected_visual_test_group(filter: &str) -> Result<&'static str> {
-    let mut groups = Vec::new();
-    for test_name in VISUAL_TEST_CASES {
-        if visual_test_case_selected(test_name, Some(filter)) {
-            let group = visual_test_group_name(test_name);
-            if !groups.contains(&group) {
-                groups.push(group);
-            }
-        }
-    }
-
-    anyhow::ensure!(
-        !groups.is_empty(),
-        "VISUAL_TEST_FILTER {filter:?} did not match any visual test group or capture name"
-    );
-    anyhow::ensure!(
-        groups.len() == 1,
-        "VISUAL_TEST_FILTER {filter:?} is ambiguous; matched groups: {}",
-        groups.join(", ")
-    );
-    Ok(groups[0])
-}
-
-#[cfg(target_os = "macos")]
-fn finish_visual_test_context(cx: &mut LeakCheckedVisualTestContext) -> Result<()> {
-    cx.update(|cx| cx.shutdown());
-    cx.run_until_parked();
-
-    let cleanup_entity = gpui::AppContext::new(&mut cx.context, |cx| {
-        cx.clear_globals();
-    });
-    drop(cleanup_entity);
-    cx.background_executor
-        .dispatcher()
-        .as_test()
-        .context("Visual test executor did not use a TestDispatcher")?
-        .drain_tasks();
-    drop(gpui::AppContext::new(&mut cx.context, |_| ()));
-    Ok(())
-}
-
-#[cfg(target_os = "macos")]
 fn run_visual_tests(project_path: PathBuf, update_baseline: bool) -> Result<()> {
-    let filter = visual_test_filter()?;
-    let filtered_group = filter
-        .as_deref()
-        .map(selected_visual_test_group)
-        .transpose()?;
-    if let Some(filter) = filter.as_deref() {
-        println!("Visual test filter: {filter}");
-    }
-
-    let requested_theme_name = visual_test_theme()?;
-    if let Some(requested_theme_name) = requested_theme_name.as_deref() {
-        validate_bundled_visual_test_theme(requested_theme_name)?;
-    }
-    let load_all_themes = requested_theme_name.is_some();
     // Create the visual test context with deterministic task scheduling
     // Use real Assets so that SVG icons render properly
-    let mut cx = LeakCheckedVisualTestContext::new(VisualTestAppContext::with_asset_source(
+    let mut cx = VisualTestAppContext::with_asset_source(
         gpui_platform::current_platform(false),
         Arc::new(Assets),
-    ));
+    );
 
     // Load embedded fonts (IBM Plex Sans, Lilex, etc.) so UI renders with correct fonts
     cx.update(|cx| {
@@ -463,23 +173,23 @@ fn run_visual_tests(project_path: PathBuf, update_baseline: bool) -> Result<()> 
     });
 
     // Initialize settings store with real default settings (not test settings)
-    // Test settings use Courier font, but we want the real Orion Studio fonts for visual tests
+    // Test settings use Courier font, but we want the real Zed fonts for visual tests
     cx.update(|cx| {
         settings::init(cx);
     });
 
     // Create AppState using the test initialization
-    let app_state = cx.update(|cx| init_app_state(cx, load_all_themes));
+    let app_state = cx.update(|cx| init_app_state(cx));
 
     // Set the global app state so settings_ui and other subsystems can find it
     cx.update(|cx| {
         AppState::set_global(app_state.clone(), cx);
     });
 
-    // Initialize all Orion Studio subsystems
+    // Initialize all Zed subsystems
     cx.update(|cx| {
         gpui_tokio::init(cx);
-        theme_settings::init(visual_test_theme_loader(load_all_themes), cx);
+        theme_settings::init(theme::LoadThemes::JustBase, cx);
         client::init(&app_state.client, cx);
         audio::init(cx);
         workspace::init(app_state.clone(), cx);
@@ -547,14 +257,6 @@ fn run_visual_tests(project_path: PathBuf, update_baseline: bool) -> Result<()> 
         );
     });
 
-    let thread_store_reload = cx.update(|cx| agent::ThreadStore::global(cx).read(cx).reload_task());
-    cx.background_executor.allow_parking();
-    cx.foreground_executor.block_test(thread_store_reload);
-    cx.background_executor.forbid_parking();
-    cx.run_until_parked();
-
-    cx.update(|cx| configure_visual_test_theme(cx, requested_theme_name.as_deref()))?;
-
     // Run until all initialization tasks complete
     cx.run_until_parked();
 
@@ -569,7 +271,7 @@ fn run_visual_tests(project_path: PathBuf, update_baseline: bool) -> Result<()> 
     let project = cx.update(|cx| {
         project::Project::local(
             app_state.client.clone(),
-            app_state.node_runtime.clone(),
+            app_state.managed_resources.clone(),
             app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
@@ -582,29 +284,27 @@ fn run_visual_tests(project_path: PathBuf, update_baseline: bool) -> Result<()> 
         )
     });
 
-    let workspace_window: WindowHandle<Workspace> = cx
-        .update(|cx| {
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    focus: false,
-                    show: false,
-                    ..Default::default()
-                },
-                |window, cx| {
-                    cx.new(|cx| {
-                        Workspace::new(None, project.clone(), app_state.clone(), window, cx)
-                    })
-                },
-            )
-        })
-        .context("Failed to open workspace window")?;
+    let project_for_window = project;
+    let app_state_for_window = app_state.clone();
+    let workspace_window: WindowHandle<Workspace> = open_visual_window(
+        &mut cx,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            focus: false,
+            show: false,
+            ..Default::default()
+        },
+        move |window, cx| {
+            cx.new(|cx| Workspace::new(None, project_for_window, app_state_for_window, window, cx))
+        },
+    )
+    .context("Failed to open workspace window")?;
 
     cx.run_until_parked();
 
     // Add the test project as a worktree
     let add_worktree_task = workspace_window
-        .update(&mut *cx, |workspace, _window, cx| {
+        .update(&mut cx, |workspace, _window, cx| {
             let project = workspace.project().clone();
             project.update(cx, |project, cx| {
                 project.find_or_create_worktree(&project_path, true, cx)
@@ -625,7 +325,7 @@ fn run_visual_tests(project_path: PathBuf, update_baseline: bool) -> Result<()> 
 
     // Create and add the project panel
     let (weak_workspace, async_window_cx) = workspace_window
-        .update(&mut *cx, |workspace, window, cx| {
+        .update(&mut cx, |workspace, window, cx| {
             (workspace.weak_handle(), window.to_async(cx))
         })
         .context("Failed to get workspace handle")?;
@@ -638,25 +338,25 @@ fn run_visual_tests(project_path: PathBuf, update_baseline: bool) -> Result<()> 
     cx.background_executor.forbid_parking();
 
     workspace_window
-        .update(&mut *cx, |workspace, window, cx| {
+        .update(&mut cx, |workspace, window, cx| {
             workspace.add_panel(panel, window, cx);
         })
-        .context("Failed to add ProjectPanel")?;
+        .log_err();
 
     cx.run_until_parked();
 
     // Open the project panel
     workspace_window
-        .update(&mut *cx, |workspace, window, cx| {
+        .update(&mut cx, |workspace, window, cx| {
             workspace.open_panel::<ProjectPanel>(window, cx);
         })
-        .context("Failed to open ProjectPanel")?;
+        .log_err();
 
     cx.run_until_parked();
 
     // Open main.rs in the editor
     let open_file_task = workspace_window
-        .update(&mut *cx, |workspace, window, cx| {
+        .update(&mut cx, |workspace, window, cx| {
             let worktree = workspace.project().read(cx).worktrees(cx).next();
             if let Some(worktree) = worktree {
                 let worktree_id = worktree.read(cx).id();
@@ -668,30 +368,26 @@ fn run_visual_tests(project_path: PathBuf, update_baseline: bool) -> Result<()> 
                 None
             }
         })
-        .context("Failed to prepare main.rs open task")?
-        .context("Test project did not contain a worktree")?;
+        .log_err()
+        .flatten();
 
-    cx.background_executor.allow_parking();
-    let item_result = cx.foreground_executor.block_test(open_file_task);
-    cx.background_executor.forbid_parking();
-    let item = item_result.context("Failed to open src/main.rs")?;
-
-    let item_activated = workspace_window
-        .update(&mut *cx, |workspace, window, cx| {
-            let pane = workspace.active_pane().clone();
-            pane.update(cx, |pane, cx| {
-                let Some(index) = pane.index_for_item(item.as_ref()) else {
-                    return false;
-                };
-                pane.activate_item(index, true, true, window, cx);
-                true
-            })
-        })
-        .context("Failed to activate src/main.rs")?;
-    anyhow::ensure!(
-        item_activated,
-        "src/main.rs was not added to the active pane"
-    );
+    if let Some(task) = open_file_task {
+        cx.background_executor.allow_parking();
+        let block_result = cx.foreground_executor.block_test(task);
+        cx.background_executor.forbid_parking();
+        if let Ok(item) = block_result {
+            workspace_window
+                .update(&mut cx, |workspace, window, cx| {
+                    let pane = workspace.active_pane().clone();
+                    pane.update(cx, |pane, cx| {
+                        if let Some(index) = pane.index_for_item(item.as_ref()) {
+                            pane.activate_item(index, true, true, window, cx);
+                        }
+                    });
+                })
+                .log_err();
+        }
+    }
 
     cx.run_until_parked();
 
@@ -699,103 +395,9 @@ fn run_visual_tests(project_path: PathBuf, update_baseline: bool) -> Result<()> 
     cx.update_window(workspace_window.into(), |_, window, _cx| {
         window.refresh();
     })
-    .context("Failed to refresh workspace window")?;
+    .log_err();
 
     cx.run_until_parked();
-
-    if let Some(group) = filtered_group {
-        println!("\n--- Filtered visual test: {group} ---");
-        let filtered_result = match group {
-            "project_panel" => run_visual_test(
-                "project_panel",
-                workspace_window.into(),
-                &mut cx,
-                update_baseline,
-            ),
-            "workspace_with_editor" => {
-                workspace_window
-                    .update(&mut *cx, |workspace, window, cx| {
-                        workspace.close_panel::<ProjectPanel>(window, cx);
-                    })
-                    .context("Failed to close ProjectPanel")?;
-                cx.run_until_parked();
-                run_visual_test(
-                    "workspace_with_editor",
-                    workspace_window.into(),
-                    &mut cx,
-                    update_baseline,
-                )
-            }
-            "thread_item_branch_names" => {
-                run_thread_item_branch_name_visual_tests(app_state, &mut cx, update_baseline)
-            }
-            "multi_workspace_sidebar" => {
-                run_multi_workspace_sidebar_visual_tests(app_state, &mut cx, update_baseline)
-            }
-            "error_message_wrapping" => {
-                run_error_wrapping_visual_tests(app_state, &mut cx, update_baseline)
-            }
-            "agent_thread_with_image" => {
-                run_agent_thread_view_test(app_state, &mut cx, update_baseline)
-            }
-            "breakpoint_hover" => {
-                run_breakpoint_hover_visual_tests(app_state, &mut cx, update_baseline)
-            }
-            "diff_review_button" => {
-                run_diff_review_visual_tests(app_state, &mut cx, update_baseline)
-            }
-            "thread_item_icon_decorations" => {
-                run_thread_item_icon_decorations_visual_tests(app_state, &mut cx, update_baseline)
-            }
-            "sidebar_duplicate_names" => run_sidebar_duplicate_project_names_visual_tests(
-                app_state,
-                &mut cx,
-                update_baseline,
-            ),
-            "tool_permissions_settings" => {
-                run_tool_permissions_visual_tests(app_state, &mut cx, update_baseline)
-            }
-            "settings_ui" => {
-                run_settings_ui_subpage_visual_tests(app_state, &mut cx, update_baseline)
-            }
-            _ => unreachable!("validated visual test group"),
-        };
-
-        workspace_window
-            .update(&mut *cx, |workspace, _window, cx| {
-                let project = workspace.project().clone();
-                project.update(cx, |project, cx| {
-                    let worktree_ids: Vec<_> = project
-                        .worktrees(cx)
-                        .map(|worktree| worktree.read(cx).id())
-                        .collect();
-                    for id in worktree_ids {
-                        project.remove_worktree(id, cx);
-                    }
-                });
-            })
-            .log_err();
-        cx.run_until_parked();
-        cx.update_window(workspace_window.into(), |_, window, _cx| {
-            window.remove_window();
-        })
-        .log_err();
-        cx.run_until_parked();
-
-        let result = match filtered_result {
-            Ok(TestResult::Passed) => {
-                println!("✓ {group}: PASSED");
-                Ok(())
-            }
-            Ok(TestResult::BaselineUpdated(_)) => {
-                println!("✓ {group}: Baseline updated");
-                Ok(())
-            }
-            Err(error) => Err(error),
-        };
-        finish_visual_test_context(&mut cx)?;
-        return result;
-    }
 
     // Track test results
     let mut passed = 0;
@@ -829,7 +431,7 @@ fn run_visual_tests(project_path: PathBuf, update_baseline: bool) -> Result<()> 
 
     // Close project panel for this test
     workspace_window
-        .update(&mut *cx, |workspace, window, cx| {
+        .update(&mut cx, |workspace, window, cx| {
             workspace.close_panel::<ProjectPanel>(window, cx);
         })
         .log_err();
@@ -1019,7 +621,7 @@ fn run_visual_tests(project_path: PathBuf, update_baseline: bool) -> Result<()> 
 
     // Run Test 10: Settings UI sub-page auto-open visual tests
     println!("\n--- Test 10: settings_ui_subpage_auto_open (2 variants) ---");
-    match run_settings_ui_subpage_visual_tests(app_state, &mut cx, update_baseline) {
+    match run_settings_ui_subpage_visual_tests(app_state.clone(), &mut cx, update_baseline) {
         Ok(TestResult::Passed) => {
             println!("✓ settings_ui_subpage_auto_open: PASSED");
             passed += 1;
@@ -1037,7 +639,7 @@ fn run_visual_tests(project_path: PathBuf, update_baseline: bool) -> Result<()> 
     // Clean up the main workspace's worktree to stop background scanning tasks
     // This prevents "root path could not be canonicalized" errors when main() drops temp_dir
     workspace_window
-        .update(&mut *cx, |workspace, _window, cx| {
+        .update(&mut cx, |workspace, _window, cx| {
             let project = workspace.project().clone();
             project.update(cx, |project, cx| {
                 let worktree_ids: Vec<_> =
@@ -1074,16 +676,13 @@ fn run_visual_tests(project_path: PathBuf, update_baseline: bool) -> Result<()> 
         println!("Baselines Updated: {}", updated);
     }
 
-    let result = if failed > 0 {
+    if failed > 0 {
         eprintln!("\n=== Visual Tests FAILED ===");
         Err(anyhow::anyhow!("{} tests failed", failed))
     } else {
         println!("\n=== All Visual Tests PASSED ===");
         Ok(())
-    };
-
-    finish_visual_test_context(&mut cx)?;
-    result
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -1102,11 +701,6 @@ fn run_visual_test(
     // Ensure all pending work is done
     cx.run_until_parked();
 
-    if let Some(requested_theme_name) = visual_test_theme()? {
-        cx.update(|cx| activate_visual_test_theme(cx, &requested_theme_name))?;
-        cx.run_until_parked();
-    }
-
     // Refresh the window to ensure it's fully rendered
     cx.update_window(window, |_, window, _cx| {
         window.refresh();
@@ -1114,24 +708,14 @@ fn run_visual_test(
 
     cx.run_until_parked();
 
-    let namespace = if visual_test_theme()?.is_some() {
-        Some(theme_namespace(&active_visual_test_theme_name(cx)?))
-    } else {
-        None
-    };
-
     // Capture the screenshot using direct texture capture
     let screenshot = cx.capture_screenshot(window)?;
 
-    // Explicit theme runs use isolated paths. Unspecified theme runs retain the legacy paths.
-    let baseline_path = get_baseline_path(test_name, namespace.as_deref());
-    let output_root = std::env::var("VISUAL_TEST_OUTPUT_DIR")
+    // Get paths
+    let baseline_path = get_baseline_path(test_name);
+    let output_dir = std::env::var("VISUAL_TEST_OUTPUT_DIR")
         .unwrap_or_else(|_| "target/visual_tests".to_string());
-    let output_dir = namespace.map_or_else(
-        || PathBuf::from(&output_root),
-        |namespace| PathBuf::from(&output_root).join(namespace),
-    );
-    let output_path = output_dir.join(format!("{}.png", test_name));
+    let output_path = PathBuf::from(&output_dir).join(format!("{}.png", test_name));
 
     // Ensure output directory exists
     std::fs::create_dir_all(&output_dir)?;
@@ -1171,7 +755,7 @@ fn run_visual_test(
         Ok(TestResult::Passed)
     } else {
         // Save diff image
-        let diff_path = output_dir.join(format!("{}_diff.png", test_name));
+        let diff_path = PathBuf::from(&output_dir).join(format!("{}_diff.png", test_name));
         comparison.diff_image.save(&diff_path)?;
         println!("  Diff image saved to: {}", diff_path.display());
 
@@ -1184,7 +768,7 @@ fn run_visual_test(
 }
 
 #[cfg(target_os = "macos")]
-fn get_baseline_path(test_name: &str, theme_namespace: Option<&str>) -> PathBuf {
+fn get_baseline_path(test_name: &str) -> PathBuf {
     // Get the workspace root (where Cargo.toml is)
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| ".".to_string());
     let workspace_root = PathBuf::from(manifest_dir)
@@ -1193,15 +777,9 @@ fn get_baseline_path(test_name: &str, theme_namespace: Option<&str>) -> PathBuf 
         .map(|p| p.to_path_buf())
         .unwrap_or_else(|| PathBuf::from("."));
 
-    let baseline_dir = workspace_root.join(BASELINE_DIR);
-    theme_namespace.map_or_else(
-        || baseline_dir.join(format!("{}.png", test_name)),
-        |namespace| {
-            baseline_dir
-                .join(namespace)
-                .join(format!("{}.png", test_name))
-        },
-    )
+    workspace_root
+        .join(BASELINE_DIR)
+        .join(format!("{}.png", test_name))
 }
 
 #[cfg(target_os = "macos")]
@@ -1378,7 +956,7 @@ edition = "2021"
     // Create README.md
     let readme = r#"# Test Project
 
-This is a test project for visual testing of Orion Studio.
+This is a test project for visual testing of Zed.
 
 ## Features
 
@@ -1396,9 +974,8 @@ cargo run
 }
 
 #[cfg(target_os = "macos")]
-fn init_app_state(cx: &mut App, load_all_themes: bool) -> Arc<AppState> {
+fn init_app_state(cx: &mut App) -> Arc<AppState> {
     use fs::Fs;
-    use node_runtime::NodeRuntime;
     use session::Session;
     use settings::SettingsStore;
 
@@ -1421,16 +998,16 @@ fn init_app_state(cx: &mut App, load_all_themes: bool) -> Arc<AppState> {
     let user_store = cx.new(|cx| client::UserStore::new(client.clone(), cx));
     let workspace_store = cx.new(|cx| workspace::WorkspaceStore::new(client.clone(), cx));
 
-    theme_settings::init(visual_test_theme_loader(load_all_themes), cx);
+    theme_settings::init(theme::LoadThemes::JustBase, cx);
     client::init(&client, cx);
 
     let app_state = Arc::new(AppState {
         client,
+        managed_resources: AppState::create_managed_resources(fs.clone(), cx),
         fs,
         languages,
         user_store,
         workspace_store,
-        node_runtime: NodeRuntime::unavailable(),
         build_window_options: |_, _| Default::default(),
         session,
     });
@@ -1479,7 +1056,7 @@ fn run_breakpoint_hover_visual_tests(
     let project = cx.update(|cx| {
         project::Project::local(
             app_state.client.clone(),
-            app_state.node_runtime.clone(),
+            app_state.managed_resources.clone(),
             app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
@@ -1493,23 +1070,21 @@ fn run_breakpoint_hover_visual_tests(
     });
 
     // Open workspace window
-    let workspace_window: WindowHandle<Workspace> = cx
-        .update(|cx| {
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    focus: false,
-                    show: false,
-                    ..Default::default()
-                },
-                |window, cx| {
-                    cx.new(|cx| {
-                        Workspace::new(None, project.clone(), app_state.clone(), window, cx)
-                    })
-                },
-            )
-        })
-        .context("Failed to open breakpoint test window")?;
+    let project_for_window = project;
+    let app_state_for_window = app_state.clone();
+    let workspace_window: WindowHandle<Workspace> = open_visual_window(
+        cx,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            focus: false,
+            show: false,
+            ..Default::default()
+        },
+        move |window, cx| {
+            cx.new(|cx| Workspace::new(None, project_for_window, app_state_for_window, window, cx))
+        },
+    )
+    .context("Failed to open breakpoint test window")?;
 
     cx.run_until_parked();
 
@@ -1751,7 +1326,7 @@ fn run_settings_ui_subpage_visual_tests(
     let project = cx.update(|cx| {
         project::Project::local(
             app_state.client.clone(),
-            app_state.node_runtime.clone(),
+            app_state.managed_resources.clone(),
             app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
@@ -1764,24 +1339,24 @@ fn run_settings_ui_subpage_visual_tests(
         )
     });
 
-    let workspace_window: WindowHandle<MultiWorkspace> = cx
-        .update(|cx| {
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    focus: false,
-                    show: false,
-                    ..Default::default()
-                },
-                |window, cx| {
-                    let workspace = cx.new(|cx| {
-                        Workspace::new(None, project.clone(), app_state.clone(), window, cx)
-                    });
-                    cx.new(|cx| MultiWorkspace::new(workspace, window, cx))
-                },
-            )
-        })
-        .context("Failed to open workspace window")?;
+    let project_for_window = project;
+    let app_state_for_window = app_state.clone();
+    let workspace_window: WindowHandle<MultiWorkspace> = open_visual_window(
+        cx,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            focus: false,
+            show: false,
+            ..Default::default()
+        },
+        move |window, cx| {
+            let workspace = cx.new(|cx| {
+                Workspace::new(None, project_for_window, app_state_for_window, window, cx)
+            });
+            cx.new(|cx| MultiWorkspace::new(workspace, window, cx))
+        },
+    )
+    .context("Failed to open workspace window")?;
 
     cx.run_until_parked();
 
@@ -1966,7 +1541,7 @@ import { AiPaneTabContext } from 'context';
     let project = cx.update(|cx| {
         project::Project::local(
             app_state.client.clone(),
-            app_state.node_runtime.clone(),
+            app_state.managed_resources.clone(),
             app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
@@ -2004,23 +1579,21 @@ import { AiPaneTabContext } from 'context';
         cx.update_flags(true, vec!["diff-review".to_string()]);
     });
 
-    let workspace_window: WindowHandle<Workspace> = cx
-        .update(|cx| {
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    focus: false,
-                    show: false,
-                    ..Default::default()
-                },
-                |window, cx| {
-                    cx.new(|cx| {
-                        Workspace::new(None, project.clone(), app_state.clone(), window, cx)
-                    })
-                },
-            )
-        })
-        .context("Failed to open diff review test window")?;
+    let project_for_window = project.clone();
+    let app_state_for_window = app_state.clone();
+    let workspace_window: WindowHandle<Workspace> = open_visual_window(
+        cx,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            focus: false,
+            show: false,
+            ..Default::default()
+        },
+        move |window, cx| {
+            cx.new(|cx| Workspace::new(None, project_for_window, app_state_for_window, window, cx))
+        },
+    )
+    .context("Failed to open diff review test window")?;
 
     cx.run_until_parked();
 
@@ -2083,23 +1656,21 @@ import { AiPaneTabContext } from 'context';
     });
 
     // Create a new window with just a regular editor
-    let regular_window: WindowHandle<Workspace> = cx
-        .update(|cx| {
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    focus: false,
-                    show: false,
-                    ..Default::default()
-                },
-                |window, cx| {
-                    cx.new(|cx| {
-                        Workspace::new(None, project.clone(), app_state.clone(), window, cx)
-                    })
-                },
-            )
-        })
-        .context("Failed to open regular editor window")?;
+    let project_for_window = project.clone();
+    let app_state_for_window = app_state.clone();
+    let regular_window: WindowHandle<Workspace> = open_visual_window(
+        cx,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            focus: false,
+            show: false,
+            ..Default::default()
+        },
+        move |window, cx| {
+            cx.new(|cx| Workspace::new(None, project_for_window, app_state_for_window, window, cx))
+        },
+    )
+    .context("Failed to open regular editor window")?;
 
     cx.run_until_parked();
 
@@ -2414,7 +1985,7 @@ impl StubAgentServer {
 #[cfg(target_os = "macos")]
 impl AgentServer for StubAgentServer {
     fn logo(&self) -> ui::IconName {
-        ui::IconName::OrionAssistant
+        ui::IconName::ZedAssistant
     }
 
     fn agent_id(&self) -> AgentId {
@@ -2459,7 +2030,7 @@ fn run_agent_thread_view_test(
     let project = cx.update(|cx| {
         project::Project::local(
             app_state.client.clone(),
-            app_state.node_runtime.clone(),
+            app_state.managed_resources.clone(),
             app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
@@ -2521,18 +2092,24 @@ fn run_agent_thread_view_test(
     cx.run_until_parked();
 
     // Collect the events from the tool execution
-    let mut tool_content: Vec<acp::ToolCallContent> = Vec::new();
-    let mut tool_locations: Vec<acp::ToolCallLocation> = Vec::new();
+    let mut tool_content: Vec<acp_v2::ToolCallContent> = Vec::new();
+    let mut tool_locations: Vec<acp_v2::ToolCallLocation> = Vec::new();
 
     while let Ok(event) = event_receiver.try_recv() {
-        if let Ok(agent::ThreadEvent::ToolCallUpdate(acp_thread::ToolCallUpdate::UpdateFields(
-            update,
-        ))) = event
+        if let Ok(agent::ThreadEvent::ToolCallUpdate(acp_thread::ToolCallUpdate::V2(update))) =
+            event
         {
-            if let Some(content) = update.fields.content {
-                tool_content.extend(content);
+            if let Some(content) = update.content.take() {
+                for content in content {
+                    let acp_v2::ToolCallContent::Content(content) = content else {
+                        anyhow::bail!(
+                            "ReadFileTool produced non-content output in the image fixture"
+                        );
+                    };
+                    tool_content.push(acp_v2::ToolCallContent::Content(content));
+                }
             }
-            if let Some(locations) = update.fields.locations {
+            if let Some(locations) = update.locations.take() {
                 tool_locations.extend(locations);
             }
         }
@@ -2544,43 +2121,39 @@ fn run_agent_thread_view_test(
 
     // Create stub connection with the real tool output
     let connection = StubAgentConnection::new();
-    connection.set_next_prompt_updates(vec![acp::SessionUpdate::ToolCall(
-        acp::ToolCall::new(
-            "read_file",
-            format!("Read file `{}/test-image.png`", worktree_name),
-        )
-        .kind(acp::ToolKind::Read)
-        .status(acp::ToolCallStatus::Completed)
+    let tool_call = acp_v2::ToolCallUpdate::new("read_file")
+        .title(format!("Read file `{}/test-image.png`", worktree_name))
+        .kind(acp_v2::ToolKind::Read)
+        .status(acp_v2::ToolCallStatus::Completed)
         .locations(tool_locations)
-        .content(tool_content),
-    )]);
+        .content(tool_content);
+    connection
+        .set_next_prompt_action(move |thread, cx| thread.upsert_local_tool_call(tool_call, cx));
 
     let stub_agent: Rc<dyn AgentServer> = Rc::new(StubAgentServer::new(connection));
 
     // Create a window sized for the agent panel
-    let window_size = size(px(1200.0), px(900.0));
+    let window_size = size(px(500.0), px(900.0));
     let bounds = Bounds {
         origin: point(px(0.0), px(0.0)),
         size: window_size,
     };
 
-    let workspace_window: WindowHandle<Workspace> = cx
-        .update(|cx| {
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    focus: false,
-                    show: false,
-                    ..Default::default()
-                },
-                |window, cx| {
-                    cx.new(|cx| {
-                        Workspace::new(None, project.clone(), app_state.clone(), window, cx)
-                    })
-                },
-            )
-        })
-        .context("Failed to open agent window")?;
+    let project_for_window = project.clone();
+    let app_state_for_window = app_state.clone();
+    let workspace_window: WindowHandle<Workspace> = open_visual_window(
+        cx,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            focus: false,
+            show: false,
+            ..Default::default()
+        },
+        move |window, cx| {
+            cx.new(|cx| Workspace::new(None, project_for_window, app_state_for_window, window, cx))
+        },
+    )
+    .context("Failed to open agent window")?;
 
     cx.run_until_parked();
 
@@ -2598,22 +2171,16 @@ fn run_agent_thread_view_test(
         .context("Failed to load AgentPanel")?;
     cx.background_executor.forbid_parking();
 
-    workspace_window
-        .update(cx, |workspace, window, cx| {
-            workspace.add_panel(panel.clone(), window, cx);
-            workspace.open_panel::<AgentPanel>(window, cx);
-        })
-        .context("Failed to add and open AgentPanel")?;
+    cx.update_window(workspace_window.into(), |_, _window, cx| {
+        workspace_window
+            .update(cx, |workspace, window, cx| {
+                workspace.add_panel(panel.clone(), window, cx);
+                workspace.open_panel::<AgentPanel>(window, cx);
+            })
+            .log_err();
+    })?;
 
     cx.run_until_parked();
-
-    let agent_dock_is_open = cx.read(|cx| -> Result<bool> {
-        let workspace = workspace_window.read(cx)?;
-        Ok(workspace
-            .agent_panel_position(cx)
-            .is_some_and(|position| workspace.dock_at_position(position).read(cx).is_open()))
-    })?;
-    anyhow::ensure!(agent_dock_is_open, "AgentPanel dock did not open");
 
     // Inject the stub server and open the stub thread
     cx.update_window(workspace_window.into(), |_, window, cx| {
@@ -2640,7 +2207,7 @@ fn run_agent_thread_view_test(
 
     // Send the message to trigger the image response
     let send_future = thread.update(cx, |thread, cx| {
-        thread.send(vec!["Show me the Orion Studio logo".into()], cx)
+        thread.send(vec!["Show me the Zed logo".into()], cx)
     });
 
     cx.background_executor.allow_parking();
@@ -2789,7 +2356,7 @@ fn run_tool_permissions_visual_tests(
     let project = cx.update(|cx| {
         project::Project::local(
             app_state.client.clone(),
-            app_state.node_runtime.clone(),
+            app_state.managed_resources.clone(),
             app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
@@ -2802,24 +2369,24 @@ fn run_tool_permissions_visual_tests(
         )
     });
 
-    let workspace_window: WindowHandle<MultiWorkspace> = cx
-        .update(|cx| {
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    focus: false,
-                    show: false,
-                    ..Default::default()
-                },
-                |window, cx| {
-                    let workspace = cx.new(|cx| {
-                        Workspace::new(None, project.clone(), app_state.clone(), window, cx)
-                    });
-                    cx.new(|cx| MultiWorkspace::new(workspace, window, cx))
-                },
-            )
-        })
-        .context("Failed to open workspace window for settings test")?;
+    let project_for_window = project;
+    let app_state_for_window = app_state.clone();
+    let workspace_window: WindowHandle<MultiWorkspace> = open_visual_window(
+        cx,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            focus: false,
+            show: false,
+            ..Default::default()
+        },
+        move |window, cx| {
+            let workspace = cx.new(|cx| {
+                Workspace::new(None, project_for_window, app_state_for_window, window, cx)
+            });
+            cx.new(|cx| MultiWorkspace::new(workspace, window, cx))
+        },
+    )
+    .context("Failed to open workspace window for settings test")?;
 
     cx.run_until_parked();
 
@@ -2995,7 +2562,7 @@ fn run_multi_workspace_sidebar_visual_tests(
     let project1 = cx.update(|cx| {
         project::Project::local(
             app_state.client.clone(),
-            app_state.node_runtime.clone(),
+            app_state.managed_resources.clone(),
             app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
@@ -3011,7 +2578,7 @@ fn run_multi_workspace_sidebar_visual_tests(
     let project2 = cx.update(|cx| {
         project::Project::local(
             app_state.client.clone(),
-            app_state.node_runtime.clone(),
+            app_state.managed_resources.clone(),
             app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
@@ -3031,31 +2598,44 @@ fn run_multi_workspace_sidebar_visual_tests(
     };
 
     // Open a MultiWorkspace window with both workspaces created at construction time
-    let multi_workspace_window: WindowHandle<MultiWorkspace> = cx
-        .update(|cx| {
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    focus: false,
-                    show: false,
-                    ..Default::default()
-                },
-                |window, cx| {
-                    let workspace1 = cx.new(|cx| {
-                        Workspace::new(None, project1.clone(), app_state.clone(), window, cx)
-                    });
-                    let workspace2 = cx.new(|cx| {
-                        Workspace::new(None, project2.clone(), app_state.clone(), window, cx)
-                    });
-                    cx.new(|cx| {
-                        let mut multi_workspace = MultiWorkspace::new(workspace1, window, cx);
-                        multi_workspace.activate(workspace2, None, window, cx);
-                        multi_workspace
-                    })
-                },
-            )
-        })
-        .context("Failed to open MultiWorkspace window")?;
+    let first_project_for_window = project1;
+    let second_project_for_window = project2;
+    let app_state_for_window = app_state.clone();
+    let multi_workspace_window: WindowHandle<MultiWorkspace> = open_visual_window(
+        cx,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            focus: false,
+            show: false,
+            ..Default::default()
+        },
+        move |window, cx| {
+            let workspace1 = cx.new(|cx| {
+                Workspace::new(
+                    None,
+                    first_project_for_window,
+                    app_state_for_window.clone(),
+                    window,
+                    cx,
+                )
+            });
+            let workspace2 = cx.new(|cx| {
+                Workspace::new(
+                    None,
+                    second_project_for_window,
+                    app_state_for_window,
+                    window,
+                    cx,
+                )
+            });
+            cx.new(|cx| {
+                let mut multi_workspace = MultiWorkspace::new(workspace1, window, cx);
+                multi_workspace.activate(workspace2, None, window, cx);
+                multi_workspace
+            })
+        },
+    )
+    .context("Failed to open MultiWorkspace window")?;
 
     cx.run_until_parked();
 
@@ -3160,7 +2740,7 @@ fn run_multi_workspace_sidebar_visual_tests(
 
                 let task = thread_store.update(cx, |store, cx| {
                     store.save_thread(
-                        acp::SessionId::new(Arc::from(session_id)),
+                        acp_v2::SessionId::new(Arc::from(session_id)),
                         agent::DbThread {
                             title: title.to_string().into(),
                             messages: Vec::new(),
@@ -3175,6 +2755,8 @@ fn run_multi_workspace_sidebar_visual_tests(
                             speed: None,
                             thinking_enabled: false,
                             thinking_effort: None,
+                            thread_only: false,
+                            profile_downgraded_for_restricted_workspace: false,
                             ui_scroll_position: None,
                             draft_prompt: None,
                             sandboxed_terminal_temp_dir: None,
@@ -3388,7 +2970,7 @@ impl gpui::Render for ThreadItemBranchNameTestView {
             .child(
                 container().child(
                     ThreadItem::new("ti-main-branch", "Request for Long Classic Poem")
-                        .icon(IconName::Sparkle)
+                        .icon(IconName::ZedAgent)
                         .timestamp("2d")
                         .worktrees(vec![ThreadItemWorktreeInfo {
                             worktree_name: Some("zed".into()),
@@ -3405,7 +2987,7 @@ impl gpui::Render for ThreadItemBranchNameTestView {
             .child(
                 container().child(
                     ThreadItem::new("ti-main-no-branch", "Simple greeting thread")
-                        .icon(IconName::Sparkle)
+                        .icon(IconName::ZedAgent)
                         .timestamp("3d")
                         .worktrees(vec![ThreadItemWorktreeInfo {
                             worktree_name: Some("zed".into()),
@@ -3437,7 +3019,7 @@ impl gpui::Render for ThreadItemBranchNameTestView {
             .child(
                 container().child(
                     ThreadItem::new("ti-manual-linked", "Robust Git Worktree Rollback")
-                        .icon(IconName::Sparkle)
+                        .icon(IconName::ZedAgent)
                         .timestamp("40m")
                         .worktrees(vec![ThreadItemWorktreeInfo {
                             worktree_name: Some("focal-arrow".into()),
@@ -3492,7 +3074,7 @@ impl gpui::Render for ThreadItemBranchNameTestView {
             .child(
                 container().child(
                     ThreadItem::new("ti-main-full", "Main worktree with everything")
-                        .icon(IconName::Sparkle)
+                        .icon(IconName::ZedAgent)
                         .timestamp("5m")
                         .added(23)
                         .removed(8)
@@ -3520,19 +3102,17 @@ fn run_thread_item_branch_name_visual_tests(
         size: window_size,
     };
 
-    let window = cx
-        .update(|cx| {
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    focus: false,
-                    show: false,
-                    ..Default::default()
-                },
-                |_window, cx| cx.new(|_| ThreadItemBranchNameTestView),
-            )
-        })
-        .context("Failed to open thread item branch name test window")?;
+    let window = open_visual_window(
+        cx,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            focus: false,
+            show: false,
+            ..Default::default()
+        },
+        |_window, cx| cx.new(|_| ThreadItemBranchNameTestView),
+    )
+    .context("Failed to open thread item branch name test window")?;
 
     cx.run_until_parked();
 
@@ -3664,19 +3244,17 @@ fn run_thread_item_icon_decorations_visual_tests(
         size: window_size,
     };
 
-    let window = cx
-        .update(|cx| {
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    focus: false,
-                    show: false,
-                    ..Default::default()
-                },
-                |_window, cx| cx.new(|_| ThreadItemIconDecorationsTestView),
-            )
-        })
-        .context("Failed to open thread item icon decorations test window")?;
+    let window = open_visual_window(
+        cx,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            focus: false,
+            show: false,
+            ..Default::default()
+        },
+        |_window, cx| cx.new(|_| ThreadItemIconDecorationsTestView),
+    )
+    .context("Failed to open thread item icon decorations test window")?;
 
     cx.run_until_parked();
 
@@ -3720,19 +3298,17 @@ fn run_error_wrapping_visual_tests(
         size: window_size,
     };
 
-    let window = cx
-        .update(|cx| {
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    focus: false,
-                    show: false,
-                    ..Default::default()
-                },
-                |_window, cx| cx.new(|_| ErrorWrappingTestView),
-            )
-        })
-        .context("Failed to open error wrapping test window")?;
+    let window = open_visual_window(
+        cx,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            focus: false,
+            show: false,
+            ..Default::default()
+        },
+        |_window, cx| cx.new(|_| ErrorWrappingTestView),
+    )
+    .context("Failed to open error wrapping test window")?;
 
     cx.run_until_parked();
 
@@ -3770,7 +3346,7 @@ fn create_project_with_worktree(
     let project = cx.update(|cx| {
         project::Project::local(
             app_state.client.clone(),
-            app_state.node_runtime.clone(),
+            app_state.managed_resources.clone(),
             app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
@@ -3819,33 +3395,39 @@ fn open_sidebar_test_window(
         .ok_or_else(|| anyhow::anyhow!("need at least one project"))?;
     let remaining: Vec<_> = projects_iter.collect();
 
-    let multi_workspace_window: WindowHandle<MultiWorkspace> = cx
-        .update(|cx| {
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    focus: false,
-                    show: false,
-                    ..Default::default()
-                },
-                |window, cx| {
-                    let first_ws = cx.new(|cx| {
-                        Workspace::new(None, first_project.clone(), app_state.clone(), window, cx)
+    let first_project_for_window = first_project;
+    let app_state_for_window = app_state.clone();
+    let multi_workspace_window: WindowHandle<MultiWorkspace> = open_visual_window(
+        cx,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            focus: false,
+            show: false,
+            ..Default::default()
+        },
+        move |window, cx| {
+            let first_ws = cx.new(|cx| {
+                Workspace::new(
+                    None,
+                    first_project_for_window,
+                    app_state_for_window.clone(),
+                    window,
+                    cx,
+                )
+            });
+            cx.new(|cx| {
+                let mut mw = MultiWorkspace::new(first_ws, window, cx);
+                for project in remaining {
+                    let ws = cx.new(|cx| {
+                        Workspace::new(None, project, app_state_for_window.clone(), window, cx)
                     });
-                    cx.new(|cx| {
-                        let mut mw = MultiWorkspace::new(first_ws, window, cx);
-                        for project in remaining {
-                            let ws = cx.new(|cx| {
-                                Workspace::new(None, project, app_state.clone(), window, cx)
-                            });
-                            mw.activate(ws, None, window, cx);
-                        }
-                        mw
-                    })
-                },
-            )
-        })
-        .context("Failed to open MultiWorkspace window")?;
+                    mw.activate(ws, None, window, cx);
+                }
+                mw
+            })
+        },
+    )
+    .context("Failed to open MultiWorkspace window")?;
 
     cx.run_until_parked();
 

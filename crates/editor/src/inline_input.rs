@@ -66,7 +66,11 @@ impl InlineInputPreview {
 
 struct RenderedPreview {
     text: SharedString,
+<<<<<<< HEAD
     highlights: Vec<(Range<usize>, HighlightId)>,
+=======
+    highlights: Arc<[(Range<usize>, HighlightId)]>,
+>>>>>>> release/v1.17.2
     height_in_lines: u32,
     is_error: bool,
 }
@@ -80,9 +84,17 @@ impl RenderedPreview {
         let (text, height_in_lines) = preview.display_text(max_lines);
         let highlights = match (preview, language) {
             (InlineInputPreview::Text(_), Some(language)) => {
+<<<<<<< HEAD
                 language.highlight_text(&Rope::from(text.as_str()), 0..text.len())
             }
             _ => Vec::new(),
+=======
+                language
+                    .highlight_text_resolved(text.as_str(), 0..text.len())
+                    .runs
+            }
+            _ => Arc::default(),
+>>>>>>> release/v1.17.2
         };
         Self {
             text: SharedString::from(text),

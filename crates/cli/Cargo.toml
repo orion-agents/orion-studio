@@ -36,6 +36,10 @@ cli = [
     "dep:plist",
     "dep:rayon",
     "dep:release_channel",
+<<<<<<< HEAD
+=======
+    "dep:sandbox",
+>>>>>>> release/v1.17.2
     "dep:tempfile",
     "dep:util",
     "dep:walkdir",
@@ -76,6 +80,10 @@ core-services = { workspace = true, optional = true }
 plist = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
+<<<<<<< HEAD
+=======
+sandbox = { workspace = true, optional = true }
+>>>>>>> release/v1.17.2
 windows = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "windows")'.build-dependencies]

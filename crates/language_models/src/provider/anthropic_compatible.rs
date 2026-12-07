@@ -73,6 +73,7 @@ fn available_model_to_anthropic_model(available: &AvailableModel) -> anthropic::
         max_output_tokens: available.max_output_tokens.unwrap_or(4_096),
         default_temperature: available.default_temperature.unwrap_or(1.0),
         mode,
+        thinking_types: None,
         supports_thinking,
         supports_adaptive_thinking,
         supports_images: available.capabilities.images,
@@ -224,6 +225,10 @@ impl AnthropicCompatibleLanguageModelProvider {
                         name,
                         value,
                         is_default,
+<<<<<<< HEAD
+=======
+                        supports_disabling_thinking: None,
+>>>>>>> release/v1.17.2
                     }
                 })
                 .collect(),
@@ -403,6 +408,11 @@ impl LanguageModelClient for AnthropicCompatibleLanguageModelProvider {
             config.default_temperature,
             config.max_output_tokens,
             config.mode.clone(),
+<<<<<<< HEAD
+=======
+            None,
+            false,
+>>>>>>> release/v1.17.2
             cache_mode,
             &self.id,
         ) {

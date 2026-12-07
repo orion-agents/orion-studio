@@ -8,7 +8,11 @@ use std::{
     fmt,
     hash::{Hash, Hasher as _},
     ops::Range,
+<<<<<<< HEAD
     sync::Arc,
+=======
+    sync::{Arc, Weak},
+>>>>>>> release/v1.17.2
 };
 
 pub const MAX_TEXT_HIGHLIGHT_ENTRY_BYTES: usize = MAX_TEXT_HIGHLIGHT_CACHE_BYTES / 8;
@@ -43,6 +47,26 @@ pub struct ResolvedHighlights {
 }
 
 impl ResolvedHighlights {
+<<<<<<< HEAD
+=======
+    pub fn runs_in_range(
+        self,
+        range: Range<usize>,
+    ) -> impl Iterator<Item = (Range<usize>, HighlightId)> {
+        let runs = self.runs;
+        (0..runs.len()).filter_map(move |index| {
+            let (run_range, highlight_id) = &runs[index];
+            (run_range.start < range.end && run_range.end > range.start).then(|| {
+                (
+                    run_range.start.max(range.start) - range.start
+                        ..run_range.end.min(range.end) - range.start,
+                    *highlight_id,
+                )
+            })
+        })
+    }
+
+>>>>>>> release/v1.17.2
     pub fn is_current(&self) -> bool {
         self.sources
             .iter()
@@ -82,19 +106,32 @@ impl TextHighlightCache {
     ) -> Option<ResolvedHighlights> {
         let mut cache = self.0.lock();
         let entry = cache.get(key)?;
+<<<<<<< HEAD
         if !entry.highlights.is_current() {
+=======
+        let highlights = entry.highlights()?;
+        if !highlights.is_current() {
+>>>>>>> release/v1.17.2
             return None;
         }
         if !chunks_match_text(&entry.text, text_chunks) {
             return None;
         }
+<<<<<<< HEAD
         Some(entry.highlights.clone())
+=======
+        Some(highlights)
+>>>>>>> release/v1.17.2
     }
 
     pub fn insert(
         &self,
         key: TextHighlightKey,
+<<<<<<< HEAD
         text: Arc<str>,
+=======
+        text: String,
+>>>>>>> release/v1.17.2
         highlights: ResolvedHighlights,
     ) -> ResolvedHighlights {
         let cost = text.len() + highlights.cost_bytes();
@@ -102,7 +139,18 @@ impl TextHighlightCache {
             key,
             TextHighlightEntry {
                 text,
+<<<<<<< HEAD
                 highlights: highlights.clone(),
+=======
+                sources: highlights
+                    .sources
+                    .iter()
+                    .map(|(grammar, highlight_map)| {
+                        (Arc::downgrade(grammar), highlight_map.clone())
+                    })
+                    .collect(),
+                runs: highlights.runs.clone(),
+>>>>>>> release/v1.17.2
             },
             cost,
         );
@@ -196,8 +244,29 @@ impl<K: Hash + Eq, V> CostBudgetedLru<K, V> {
 }
 
 struct TextHighlightEntry {
+<<<<<<< HEAD
     text: Arc<str>,
     highlights: ResolvedHighlights,
+=======
+    text: String,
+    // The grammar owns this cache, so a strong reference would form a cycle.
+    sources: SmallVec<[(Weak<Grammar>, HighlightMap); 2]>,
+    runs: Arc<[(Range<usize>, HighlightId)]>,
+}
+
+impl TextHighlightEntry {
+    fn highlights(&self) -> Option<ResolvedHighlights> {
+        let sources: SmallVec<[(Arc<Grammar>, HighlightMap); 2]> = self
+            .sources
+            .iter()
+            .map(|(grammar, highlight_map)| Some((grammar.upgrade()?, highlight_map.clone())))
+            .collect::<Option<_>>()?;
+        Some(ResolvedHighlights {
+            sources,
+            runs: self.runs.clone(),
+        })
+    }
+>>>>>>> release/v1.17.2
 }
 
 fn chunks_match_text<'a>(text: &str, text_chunks: impl Iterator<Item = &'a str>) -> bool {
@@ -216,6 +285,57 @@ mod tests {
     use super::*;
 
     #[test]
+<<<<<<< HEAD
+=======
+    fn test_runs_in_range() {
+        let first = HighlightId::new(0);
+        let second = HighlightId::new(1);
+        let runs = Arc::from([(2..5, first), (7..11, second)]);
+        for (range, expected) in [
+            (0..usize::MAX, vec![(2..5, first), (7..11, second)]),
+            (1..9, vec![(1..4, first), (6..8, second)]),
+            (3..8, vec![(0..2, first), (4..5, second)]),
+            (5..7, Vec::new()),
+            (0..0, Vec::new()),
+            (6..6, Vec::new()),
+            (11..usize::MAX, Vec::new()),
+            (usize::MAX..usize::MAX, Vec::new()),
+        ] {
+            let highlights = ResolvedHighlights {
+                runs: Arc::clone(&runs),
+                ..ResolvedHighlights::default()
+            };
+            assert_eq!(
+                highlights.runs_in_range(range.clone()).collect::<Vec<_>>(),
+                expected,
+                "{range:?}"
+            );
+        }
+        assert_eq!(
+            ResolvedHighlights::default()
+                .runs_in_range(0..usize::MAX)
+                .next(),
+            None
+        );
+
+        let weak_runs = Arc::downgrade(&runs);
+        let highlights = ResolvedHighlights {
+            runs: Arc::clone(&runs),
+            ..ResolvedHighlights::default()
+        };
+        let mut iterator = highlights.runs_in_range(3..9);
+        assert_eq!(Arc::strong_count(&runs), 2);
+        drop(runs);
+        assert_eq!(iterator.next(), Some((0..2, first)));
+        assert_eq!(iterator.next(), Some((4..6, second)));
+        assert_eq!(iterator.next(), None);
+        assert_eq!(iterator.next(), None);
+        drop(iterator);
+        assert!(weak_runs.upgrade().is_none());
+    }
+
+    #[test]
+>>>>>>> release/v1.17.2
     fn test_budget_evicts_least_recently_used() {
         let overhead = CostBudgetedLru::<&str, u32>::ENTRY_OVERHEAD_BYTES;
         let mut cache = CostBudgetedLru::<&str, u32>::new(2 * (40 + overhead), 100);
@@ -285,7 +405,11 @@ mod tests {
 
     #[test]
     fn test_oversized_highlights_are_returned_but_not_cached() {
+<<<<<<< HEAD
         let text = Arc::<str>::from("fn main() {}");
+=======
+        let text = "fn main() {}";
+>>>>>>> release/v1.17.2
         let run_bytes = size_of::<(Range<usize>, HighlightId)>();
         let max_entry_cost = text.len() + 2 * run_bytes;
         let cache = TextHighlightCache(Mutex::new(CostBudgetedLru::new(
@@ -300,12 +424,21 @@ mod tests {
                 .collect(),
         };
 
+<<<<<<< HEAD
         let small_text = Arc::<str>::from("fn f() {}");
         let small_key = TextHighlightKey::new([small_text.as_ref()].into_iter(), small_text.len());
         let small_range = 0..2;
         let small_highlights = cache.insert(
             small_key.clone(),
             Arc::clone(&small_text),
+=======
+        let small_text = "fn f() {}";
+        let small_key = TextHighlightKey::new([small_text].into_iter(), small_text.len());
+        let small_range = 0..2;
+        let small_highlights = cache.insert(
+            small_key.clone(),
+            small_text.to_owned(),
+>>>>>>> release/v1.17.2
             resolved(std::slice::from_ref(&small_range)),
         );
         assert_eq!(
@@ -314,6 +447,7 @@ mod tests {
         );
         assert_eq!(
             cache
+<<<<<<< HEAD
                 .get(&small_key, [small_text.as_ref()].into_iter())
                 .map(|highlights| highlights.runs),
             Some(small_highlights.runs.clone()),
@@ -325,6 +459,19 @@ mod tests {
         let big_highlights = cache.insert(
             big_key.clone(),
             Arc::clone(&text),
+=======
+                .get(&small_key, [small_text].into_iter())
+                .map(|highlights| highlights.runs),
+            Some(small_highlights.runs),
+            "highlights within the entry budget must be cached as-is"
+        );
+
+        let big_key = TextHighlightKey::new([text].into_iter(), text.len());
+        let big_highlights_source = resolved(&[0..2, 3..7, 8..9]);
+        let big_highlights = cache.insert(
+            big_key.clone(),
+            text.to_owned(),
+>>>>>>> release/v1.17.2
             big_highlights_source.clone(),
         );
         assert!(
@@ -332,7 +479,11 @@ mod tests {
             "highlights over the entry budget must be returned unchanged"
         );
         assert!(
+<<<<<<< HEAD
             cache.get(&big_key, [text.as_ref()].into_iter()).is_none(),
+=======
+            cache.get(&big_key, [text].into_iter()).is_none(),
+>>>>>>> release/v1.17.2
             "highlights over the entry budget must not be cached"
         );
     }

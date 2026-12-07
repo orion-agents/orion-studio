@@ -1,17 +1,31 @@
 ---
 title: All Settings
-description: "Complete reference for all Orion Studio settings."
+description: "Complete reference for all Zed settings."
 ---
 
 # All Settings
 
-This is the complete reference for all Orion Studio settings.
+This is the complete reference for all Zed settings.
 
 You may also want to change your [theme](../themes.md), configure your [key bindings](../key-bindings.md), set up [tasks](../tasks.md), or install [extensions](../extensions.md).
 
 # Settings
 
-The sections below document supported Orion Studio settings.
+The sections below document supported Zed settings.
+Open the Settings Editor with {#action zed::OpenSettings} and search for a setting, or add the JSON configuration to your `settings.json`.
+Defaults shown here are the top-level defaults; language, platform, and release-channel overrides can change them.
+
+## Accessible Mode {#accessible-mode}
+
+> **Warning:** Accessible mode is experimental and incomplete, and may not work as expected.
+
+- Description: Optimize the interface for assistive technology, including keeping application menus expanded and individually reachable.
+- Setting: `accessible_mode`
+- Default: `false`
+
+**Options**
+
+`boolean` values
 
 ## Active Pane Modifiers
 
@@ -47,6 +61,16 @@ Non-negative `float` values
 **Options**
 
 `float` values
+
+## Zoomed Padding {#zoomed-padding}
+
+- Description: Add padding around zoomed center panes and along the inner edge of zoomed dock panels.
+- Setting: `zoomed_padding`
+- Default: `true`
+
+**Options**
+
+`boolean` values
 
 ## Bottom Dock Layout
 
@@ -167,7 +191,11 @@ Open the Settings Editor and search for “Threads Sidebar Default Width”. Or 
 
 Changing this setting immediately updates the sidebar width, even if you previously resized it manually. You can also double-click the divider to reset the sidebar to the configured width.
 
+<<<<<<< HEAD
 Widths saved by older versions of Orion Studio are preserved if they differ from the previous default of 300 pixels. A saved width of 300 pixels uses this setting instead.
+=======
+Widths saved by older versions of Zed are preserved if they differ from the previous default of 300 pixels. A saved width of 300 pixels uses this setting instead.
+>>>>>>> release/v1.17.2
 
 ### Threads Sidebar Auto Open {#agent-threads-sidebar-auto-open}
 
@@ -193,6 +221,39 @@ Open the Settings Editor and search for “Threads Sidebar Auto Open”. Or add 
 }
 ```
 
+<<<<<<< HEAD
+=======
+## Agent UI Font Family {#agent-ui-font-family}
+
+- Description: Font family for agent responses in the Agent Panel.
+- Setting: `agent_ui_font_family`
+- Default: `null` (inherits `ui_font_family`)
+
+**Options**
+
+A font family name, or leave unset to inherit the configured `ui_font_family`.
+
+## Agent Buffer Font Family {#agent-buffer-font-family}
+
+- Description: Font family for the Agent Panel's message editor, user messages, and code.
+- Setting: `agent_buffer_font_family`
+- Default: `null` (inherits `buffer_font_family`)
+
+**Options**
+
+A font family name, or leave unset to inherit the configured `buffer_font_family`.
+
+## Agent Buffer Font Size {#agent-buffer-font-size}
+
+- Description: Font size for the Agent Panel's message editor, user messages, and code, in pixels.
+- Setting: `agent_buffer_font_size`
+- Default: `12`
+
+**Options**
+
+Numbers from `6` to `100` pixels, inclusive.
+
+>>>>>>> release/v1.17.2
 ## Agent UI Font Size
 
 - Description: The font size for text in the agent panel. Inherits the UI font size if unset.
@@ -292,19 +353,19 @@ You can find the names of your currently installed extensions by listing the sub
 On macOS:
 
 ```sh
-ls ~/Library/Application\ Support/Orion Studio/extensions/installed/
+ls ~/Library/Application\ Support/Zed/extensions/installed/
 ```
 
 On Linux:
 
 ```sh
-ls ~/.local/share/orion-studio/extensions/installed
+ls ~/.local/share/zed/extensions/installed
 ```
 
 On Windows:
 
 ```pwsh
-Get-ChildItem "$env:LOCALAPPDATA\Orion Studio\extensions\installed" -Name
+Get-ChildItem "$env:LOCALAPPDATA\Zed\extensions\installed" -Name
 ```
 
 Define extensions which should be installed (`true`) or never installed (`false`).
@@ -343,9 +404,8 @@ Define extensions which should be installed (`true`) or never installed (`false`
 
 **Options**
 
-By default, Orion Studio checks installed extensions for updates when it starts
-if the build has a configured extension registry. Add an extension here with
-`false` to pin it to its currently installed version.
+By default, every installed extension is auto-updated when Zed starts.
+Add an extension here with `false` to pin it to its currently installed version.
 
 ```json [settings]
 {
@@ -357,6 +417,51 @@ if the build has a configured extension registry. Add an extension here with
 
 Selecting **Install Another Version…** from an extension's `⋯` menu on the Extensions
 page ({#action zed::Extensions}) does this automatically.
+
+## Granted Extension Capabilities {#granted-extension-capabilities}
+
+- Description: Restrict what extensions are allowed to do: run processes, download files, and install npm packages.
+- Setting: `granted_extension_capabilities`
+- Default:
+
+```json [settings]
+{
+  "granted_extension_capabilities": [
+    { "kind": "process:exec", "command": "*", "args": ["**"] },
+    { "kind": "download_file", "host": "*", "path": ["**"] },
+    { "kind": "npm:install", "package": "*" }
+  ]
+}
+```
+
+By default, no limitations are applied to extensions.
+
+> **Warning:** This setting is experimental and may change in a backward-incompatible way.
+> Restrictions apply to all extensions at once. Expect an extension that needs a revoked capability to stop working.
+
+Patterns are not globs: `*` matches exactly one whole value, such as a command, host, package, argument, or path segment, and `**` as the last element matches all remaining ones.
+See [Restricting Capabilities](../extensions/capabilities.md#restricting-capabilities) for examples.
+
+## Audio {#audio}
+
+- Description: Select audio devices for calls.
+- Setting: `audio`
+- Default:
+
+```json [settings]
+{
+  "audio": {
+    "experimental.output_audio_device": null,
+    "experimental.input_audio_device": null
+  }
+}
+```
+
+Select devices in the Settings Editor, which stores their device IDs in these fields.
+Use `null` for the system default.
+Unavailable devices fall back to the system default.
+The dots are part of the literal property names, not nested objects.
+See [Audio Settings](../collaboration/overview.md#audio-settings) for more information.
 
 ## Autosave
 
@@ -448,15 +553,15 @@ Note that a save will be triggered when an unsaved tab is closed, even if this i
 
 - Description: Base key bindings scheme. Base keymaps can be overridden with user keymaps.
 - Setting: `base_keymap`
-- Default: `Orion` (shown as **Orion Studio** in the UI)
+- Default: `Zed`
 
 **Options**
 
-1. Orion
+1. Zed
 
 ```json [settings]
 {
-  "base_keymap": "Orion"
+  "base_keymap": "Zed"
 }
 ```
 
@@ -528,9 +633,13 @@ Note that a save will be triggered when an unsaved tab is closed, even if this i
 
 - Description: The name of a font to use for rendering text in the editor.
 - Setting: `buffer_font_family`
+<<<<<<< HEAD
 - Default: `.Orion StudioMono`. This currently aliases to [Lilex](https://lilex.myrt.co).
   The `.Orion StudioMono` value is a retained settings token for theme and configuration
   compatibility; it is not an Orion Studio product label.
+=======
+- Default: `.ZedMono`. This currently aliases to [Lilex](https://lilex.myrt.co).
+>>>>>>> release/v1.17.2
 
 **Options**
 
@@ -545,7 +654,7 @@ The name of any font family installed on the user's system, or `".Orion StudioMo
 
 **Options**
 
-Orion Studio supports all OpenType features that can be enabled or disabled for a given buffer or terminal font, as well as setting values for font features.
+Zed supports all OpenType features that can be enabled or disabled for a given buffer or terminal font, as well as setting values for font features.
 
 For example, to disable font ligatures, add the following to your settings:
 
@@ -694,6 +803,39 @@ Disabling this setting does not erase history.
 }
 ```
 
+<<<<<<< HEAD
+=======
+## Command Aliases {#command-aliases}
+
+- Description: Map an exact command-palette query to a replacement query or action name.
+- Setting: `command_aliases`
+- Default: `{}`
+
+For example:
+
+```json [settings]
+{
+  "command_aliases": {
+    "W": "workspace::Save"
+  }
+}
+```
+
+See [Command Mnemonics](../vim.md#command-mnemonics).
+
+## Completion Menu {#completion-menu}
+
+These top-level settings control the completion menu.
+
+| Setting                       | Default   | Description                                                                               |
+| ----------------------------- | --------- | ----------------------------------------------------------------------------------------- |
+| `completion_menu_scrollbar`   | `"never"` | Scrollbar visibility: `"auto"`, `"system"`, `"always"`, or `"never"`.                     |
+| `completion_detail_alignment` | `"left"`  | Alignment of completion details: `"left"` or `"right"`.                                   |
+| `completion_menu_item_kind`   | `"off"`   | Use `"symbol"` to show syntax-colored single-letter kind badges, or `"off"` to hide them. |
+
+See [Editor completion settings](../visual-customization.md#editor-lsp).
+
+>>>>>>> release/v1.17.2
 ## Confirm Quit
 
 - Description: Whether or not to prompt the user to confirm before closing the application.
@@ -703,6 +845,24 @@ Disabling this setting does not erase history.
 **Options**
 
 `boolean` values
+
+## Copilot {#copilot}
+
+- Description: Shared Copilot Chat and edit-prediction settings.
+- Setting: `copilot`
+- Default:
+
+```json [settings]
+{
+  "copilot": {
+    "enterprise_uri": null
+  }
+}
+```
+
+Set `enterprise_uri` to your enterprise instance URL.
+Prediction-specific settings belong under `edit_predictions.copilot`.
+See [Copilot Enterprise](../ai/use-an-existing-subscription.md#copilot-enterprise).
 
 ## Diagnostics Max Severity
 
@@ -765,9 +925,33 @@ Disabling this setting does not erase history.
 
 See [Git documentation](../git.md#diff-view-styles) for more details.
 
+## Minimum Split Diff Width {#minimum-split-diff-width}
+
+- Description: Minimum editor width, in em-widths, for split diffs before switching to unified view.
+- Setting: `minimum_split_diff_width`
+- Default: `100`
+
+**Options**
+
+Non-negative numbers.
+`0` disables the automatic fallback to unified view.
+See [Diff View Styles](../git.md#diff-view-styles).
+
+## Word Diff Enabled {#word-diff-enabled}
+
+- Description: Highlight changed words within modified lines.
+- Setting: `word_diff_enabled`
+- Default: `true`
+
+**Options**
+
+`boolean` values
+
+See [Word Diff Highlighting](../git.md#word-diff-highlighting).
+
 ## Disable AI
 
-- Description: Whether to disable all AI features in Orion Studio
+- Description: Whether to disable all AI features in Zed
 - Setting: `disable_ai`
 - Default: `false`
 
@@ -892,6 +1076,129 @@ For the case of "open", regular selection behavior can be achieved by holding `a
 }
 ```
 
+<<<<<<< HEAD
+=======
+Other provider values are `"codestral"`, `"ollama"`, `"open_ai_compatible_api"`, and `"mercury"`.
+See [Other Providers](../ai/edit-prediction.md#other-providers) for setup.
+
+### Display and Data Collection {#edit-prediction-display-and-data-collection}
+
+These settings belong inside the `edit_predictions` object.
+
+| Setting                 | Default     | Description                                                                                         |
+| ----------------------- | ----------- | --------------------------------------------------------------------------------------------------- |
+| `mode`                  | `"eager"`   | Use `"eager"` for inline predictions, or `"subtle"` to preview with a modifier key where supported. |
+| `allow_data_collection` | `"default"` | Training-data preference for Zed's edit predictions: `"default"`, `"yes"`, or `"no"`.               |
+
+`"default"` uses the preference saved from the status bar, or disabled if none is saved.
+`"yes"` opts in and `"no"` opts out, subject to account and organization policy.
+Only open-source projects are eligible.
+Other providers' data policies are not affected.
+See [Switching Modes](../ai/edit-prediction.md#switching-modes) and [Edit Prediction Training Data](../ai/ai-improvement.md#edit-predictions).
+
+### Copilot Predictions {#edit-predictions-copilot}
+
+- Description: GitHub Copilot settings for edit predictions.
+- Setting: `copilot`
+- Default:
+
+```json [settings]
+{
+  "edit_predictions": {
+    "copilot": {
+      "proxy": null,
+      "proxy_no_verify": null,
+      "enable_next_edit_suggestions": true
+    }
+  }
+}
+```
+
+**Options**
+
+- `proxy`: HTTP or HTTPS proxy URL for the Copilot language server.
+- `proxy_no_verify`: Skip certificate verification for the proxy when `true`; not recommended.
+- `enable_next_edit_suggestions`: Enable Copilot Next Edit Suggestions.
+
+### Codestral Predictions {#edit-predictions-codestral}
+
+- Description: Codestral settings for edit predictions.
+- Setting: `codestral`
+- Default:
+
+```json [settings]
+{
+  "edit_predictions": {
+    "codestral": {
+      "api_url": "https://codestral.mistral.ai",
+      "model": "codestral-latest",
+      "max_tokens": 150
+    }
+  }
+}
+```
+
+**Options**
+
+- `api_url`: Codestral API URL.
+- `model`: Model used for completions.
+- `max_tokens`: Maximum generated tokens per completion.
+
+### Ollama Predictions {#edit-predictions-ollama}
+
+- Description: Ollama settings for edit predictions.
+- Setting: `ollama`
+- Default:
+
+```json [settings]
+{
+  "edit_predictions": {
+    "ollama": {
+      "api_url": "http://localhost:11434",
+      "model": "qwen2.5-coder:7b-base",
+      "prompt_format": "infer",
+      "max_output_tokens": 64
+    }
+  }
+}
+```
+
+**Options**
+
+- `api_url`: URL of your Ollama server.
+- `model`: Ollama model used for predictions.
+- `prompt_format`: Prompt format for the model; `"infer"` picks one from the model name.
+- `max_output_tokens`: Maximum generated tokens.
+
+### OpenAI-Compatible API Predictions {#edit-predictions-open-ai-compatible-api}
+
+- Description: Settings for edit predictions from a self-hosted, OpenAI-compatible server.
+- Setting: `open_ai_compatible_api`
+- Default:
+
+```json [settings]
+{
+  "edit_predictions": {
+    "open_ai_compatible_api": {
+      "api_url": "",
+      "model": "",
+      "prompt_format": "infer",
+      "max_output_tokens": 64
+    }
+  }
+}
+```
+
+**Options**
+
+- `api_url`: Completion endpoint of your server; required.
+- `model`: Model identifier sent to the server; required.
+- `prompt_format`: Prompt format for the model; `"infer"` picks one from the model name.
+- `max_output_tokens`: Maximum generated tokens.
+
+The [Local and Self-Hosted Models](../ai/edit-prediction.md#local-and-self-hosted-models) guide lists the supported prompt formats and has complete Ollama and OpenAI-compatible examples.
+
+>>>>>>> release/v1.17.2
 ### Disabled Globs
 
 - Description: Disable edit predictions for files matching these glob patterns.
@@ -902,7 +1209,11 @@ For the case of "open", regular selection behavior can be achieved by holding `a
 
 List of `string` values.
 
+<<<<<<< HEAD
 Use `"..."` to add patterns without repeating Orion Studio's defaults. In project settings, it extends the user or parent configuration value. Omit `"..."` to replace the inherited list.
+=======
+Use `"..."` to add patterns without repeating Zed's defaults. In project settings, it extends the user or parent configuration value. Omit `"..."` to replace the inherited list.
+>>>>>>> release/v1.17.2
 
 ```json [settings]
 {
@@ -920,9 +1231,9 @@ Relative patterns are matched against paths relative to the worktree root. Absol
 
 ### Prediction Debounce
 
-- Description: How long Orion Studio waits after you stop typing before automatically requesting an edit prediction.
+- Description: How long Zed waits after you stop typing before automatically requesting an edit prediction.
 - Setting: `edit_predictions.<provider>.prediction_debounce`
-- Default: `75` for GitHub Copilot, `150` for Codestral, and `0` for Orion AI, Mercury, Ollama, and OpenAI-compatible APIs.
+- Default: `75` for GitHub Copilot, `150` for Codestral, and `0` for Zed, Mercury, Ollama, and OpenAI-compatible APIs.
 
 **Options**
 
@@ -941,8 +1252,21 @@ Non-negative integer values representing milliseconds. Set this to `0` to disabl
 
 See [Configuring the Prediction Debounce](../ai/edit-prediction.md#configuring-the-prediction-debounce) for more information.
 
+### Edit Prediction Button
+
+<<<<<<< HEAD
+=======
+- Description: Whether to show the edit prediction button in the status bar. Hiding the button does not disable edit predictions.
+- Setting: `edit_predictions.button`
+- Default: `true`
+
+**Options**
+
+`boolean` values
+
 ## Edit Predictions Disabled in
 
+>>>>>>> release/v1.17.2
 - Setting: `edit_predictions_disabled_in`
 - Description: Disable edit predictions in these language scopes, such as "comment" and "string".
 - Default:
@@ -1022,6 +1346,16 @@ Set `[]` to clear the inherited list. Omit this setting to inherit it unchanged.
 - Setting: `rounded_selection`
 - Default: `true`
 
+## Minimum Contrast for Highlights {#minimum-contrast-for-highlights}
+
+- Description: Minimum APCA perceptual contrast for editor text over highlight backgrounds.
+- Setting: `minimum_contrast_for_highlights`
+- Default: `45`
+
+**Options**
+
+Numbers from `0` to `106`, with `0` disabling contrast adjustment.
+
 ## Cursor Blink
 
 - Description: Whether or not the cursor blinks.
@@ -1072,6 +1406,20 @@ Set `[]` to clear the inherited list. Omit this setting to inherit it unchanged.
 }
 ```
 
+## Cursor Animation {#cursor-animation}
+
+- Description: Animate movement of bar and block cursors, unless reduced motion is enabled.
+- Setting: `cursor_animation`
+- Default:
+
+```json [settings]
+{
+  "cursor_animation": {
+    "enabled": false
+  }
+}
+```
+
 ## Gutter
 
 - Description: Settings for the editor gutter
@@ -1083,6 +1431,7 @@ Set `[]` to clear the inherited list. Omit this setting to inherit it unchanged.
   "gutter": {
     "line_numbers": true,
     "runnables": true,
+    "bookmarks": true,
     "breakpoints": true,
     "folds": true,
     "min_line_number_digits": 4,
@@ -1095,6 +1444,7 @@ Set `[]` to clear the inherited list. Omit this setting to inherit it unchanged.
 
 - `line_numbers`: Whether to show line numbers in the gutter
 - `runnables`: Whether to show runnable buttons in the gutter
+- `bookmarks`: Whether to show bookmarks in the gutter
 - `breakpoints`: Whether to show breakpoints in the gutter
 - `folds`: Whether to show fold buttons in the gutter
 - `min_line_number_digits`: Minimum number of characters to reserve space for in the gutter
@@ -1434,6 +1784,8 @@ Diagnostic indicators appear as colored marks showing errors, warnings, and othe
 {
   "minimap": {
     "show": "never",
+    "display_in": "active_editor",
+    "max_width_columns": 80,
     "thumb": "always",
     "thumb_border": "left_open",
     "current_line_highlight": null
@@ -1478,6 +1830,26 @@ Diagnostic indicators appear as colored marks showing errors, warnings, and othe
   }
 }
 ```
+
+### Display In {#minimap-display-in}
+
+- Description: Which editors display the minimap when it is enabled.
+- Setting: `display_in`
+- Default: `"active_editor"`
+
+**Options**
+
+`"active_editor"` for the active editor in the active pane, or `"all_editors"` for all open editors.
+
+### Maximum Width Columns {#minimap-max-width-columns}
+
+- Description: Maximum number of columns to display in the minimap.
+- Setting: `max_width_columns`
+- Default: `80`
+
+**Options**
+
+Positive `integer` values
 
 ### Thumb Display
 
@@ -1634,7 +2006,8 @@ or
   "tab_bar": {
     "show": true,
     "show_nav_history_buttons": true,
-    "show_tab_bar_buttons": true
+    "show_tab_bar_buttons": true,
+    "show_pinned_tabs_in_separate_row": false
   }
 }
 ```
@@ -1668,6 +2041,33 @@ or
 **Options**
 
 `boolean` values
+
+### Pinned Tabs in a Separate Row {#tab-bar-pinned-tabs}
+
+- Description: Show pinned tabs in a top row and unpinned tabs in a bottom row, instead of keeping all tabs in one row.
+- Setting: `show_pinned_tabs_in_separate_row`
+- Default: `false`
+
+**Options**
+
+`boolean` values
+
+## Tab Switcher {#tab-switcher}
+
+- Description: Whether to preview files while cycling through the tab switcher.
+- Setting: `tab_switcher`
+- Default:
+
+```json [settings]
+{
+  "tab_switcher": {
+    "show_file_preview": true
+  }
+}
+```
+
+Set `show_file_preview` to `false` to wait until you confirm a selection before showing the file.
+See [Tab Switcher](../tab-switcher.md).
 
 ## Editor Tabs
 
@@ -1854,7 +2254,7 @@ or
 
 ### Session
 
-- Description: Controls Orion Studio lifecycle-related behavior.
+- Description: Controls Zed lifecycle-related behavior.
 - Setting: `session`
 - Default:
 
@@ -1938,7 +2338,11 @@ Each option controls displaying of a particular toolbar element. If all elements
 
 **Options**
 
+<<<<<<< HEAD
 This setting enables integration with macOS's native window tabbing feature. When set to `true`, Orion Studio windows can be grouped together as tabs in a single macOS window, following the system-wide tabbing preferences set by the user (such as "Always", "In Full Screen", or "Never"). This setting is only available on macOS.
+=======
+This setting enables integration with macOS's native window tabbing feature. When set to `true`, Zed windows can be grouped together as tabs in a single macOS window, following the system-wide tabbing preferences set by the user (such as "Always", "In Full Screen", or "Never"). This setting is only available on macOS.
+>>>>>>> release/v1.17.2
 
 ## Fullscreen Mode
 
@@ -2064,6 +2468,43 @@ Positive `integer` value between 1 and 32. Values outside of this range will be 
 
 `boolean` values
 
+## Extend List on Newline {#extend-list-on-newline}
+
+- Description: Continue a list when pressing Enter at the end of a list item, in languages that define list syntax.
+- Setting: `extend_list_on_newline`
+- Default: `true`
+
+**Options**
+
+`boolean` values
+
+Markdown is the only built-in language that defines list syntax; extension languages can define their own.
+Like other language settings, this can be set per language:
+
+```json [settings]
+{
+  "languages": {
+    "Markdown": {
+      "extend_list_on_newline": false
+    }
+  }
+}
+```
+
+The [Markdown List Continuation](../languages/markdown.md#list-continuation) section lists the supported list types.
+
+## Indent List on Tab {#indent-list-on-tab}
+
+- Description: Indent a list item when pressing Tab on a line that contains only a list marker, in languages that define list syntax.
+- Setting: `indent_list_on_tab`
+- Default: `true`
+
+**Options**
+
+`boolean` values
+
+Like `extend_list_on_newline`, this can be set per language under `languages`.
+
 ## Status Bar
 
 - Description: Control various elements in the status bar. Note that some items in the status bar have their own settings set elsewhere.
@@ -2092,7 +2533,11 @@ Positive `integer` value between 1 and 32. Values outside of this range will be 
 - `active_encoding_button`: When to show the active encoding button: `"enabled"`, `"disabled"`, or `"non_utf8"` (only for encodings other than UTF-8 without BOM)
 - `pending_keystrokes_indicator`: Whether to show an indicator while multi-stroke input is pending. If the input has a timeout, a countdown is shown and hovering the indicator pauses it. Its binding preview popover is disabled when the which-key popup is enabled (see [key bindings](../key-bindings.md#precedence))
 
+<<<<<<< HEAD
 There is an experimental setting that completely hides the status bar. This causes major usability problems (you will be unable to use many of Orion Studio's features), but is provided for those who value screen real-estate above all else.
+=======
+There is an experimental setting that completely hides the status bar. This causes major usability problems (you will be unable to use many of Zed's features), but is provided for those who value screen real-estate above all else.
+>>>>>>> release/v1.17.2
 
 ```json
 "status_bar": {
@@ -2165,7 +2610,8 @@ While other options may be changed at a runtime and should be placed under `sett
       // Timeout in milliseconds for automatically dismissing language server notifications.
       // Set to 0 to disable auto-dismiss.
       "dismiss_timeout_ms": 5000
-    }
+    },
+    "semantic_token_rules": []
   }
 }
 ```
@@ -2174,9 +2620,50 @@ While other options may be changed at a runtime and should be placed under `sett
 
 - `button`: Whether to show the LSP status button in the status bar
 - `request_timeout`: The maximum amount of time to wait for responses from language servers, in seconds. A value of `0` will result in no timeout being applied (causing all LSP responses to wait indefinitely until completed). Default: `120`
-- `max_buffer_line_length`: The maximum line length a buffer may contain before Orion Studio disables all language server features for that entire buffer. If any line exceeds this value, Orion Studio does not open the buffer with language servers or send them buffer-specific requests. Default: `20000`
+- `max_buffer_line_length`: The maximum line length a buffer may contain before Zed disables all language server features for that entire buffer. If any line exceeds this value, Zed does not open the buffer with language servers or send them buffer-specific requests. Default: `20000`
 - `notifications`: Notification-related settings.
   - `dismiss_timeout_ms`: Timeout in milliseconds for automatically dismissing language server notifications. Set to 0 to disable auto-dismiss.
+
+### Semantic Token Rules {#global-lsp-semantic-token-rules}
+
+- Description: Customize semantic-token highlighting with rules that take precedence over the built-in rules.
+- Setting: `semantic_token_rules`
+- Default: `[]`
+
+Each rule can match a `token_type` and a list of `token_modifiers` that must all be present.
+Matching rules merge their styling properties, with earlier rules taking precedence for each property they supply.
+Use `style` to list syntax-theme styles in preference order, and override them with `foreground_color`, `background_color`, `underline`, `strikethrough`, `font_weight`, or `font_style`.
+Colors use hex strings; `underline` and `strikethrough` also accept booleans.
+Font weights are `"normal"` or `"bold"`, and font styles are `"normal"` or `"italic"`.
+
+```json [settings]
+{
+  "global_lsp_settings": {
+    "semantic_token_rules": [
+      {
+        "token_type": "unresolvedReference",
+        "foreground_color": "#c93f3f",
+        "font_weight": "bold"
+      }
+    ]
+  }
+}
+```
+
+See [Semantic Tokens](#semantic-tokens) to enable semantic highlighting.
+
+## LSP Results Location {#lsp-results-location}
+
+- Description: Where to display language-server navigation results.
+- Setting: `lsp_results_location`
+- Default: `"multi_buffer"`
+
+**Options**
+
+- `"multi_buffer"`: Show results in a multibuffer.
+- `"picker"`: Show results in a filterable picker.
+
+An action's `open_results_in` argument overrides this setting.
 
 ## LSP Highlight Debounce
 
@@ -2229,7 +2716,11 @@ Non-negative `integer` values
 - Setting: `format_on_save`
 - Default: `off`
 
+<<<<<<< HEAD
 Orion Studio ships `"format_on_save": "on"` as a per-language default for Astro, Dart, EEx, Elixir, Elm, Go, GraphQL, HEEx, Kotlin, Rust, Starlark, and Zig. Every other language uses the top-level default above. Use [`languages`](#languages) to configure individual languages differently.
+=======
+Zed ships `"format_on_save": "on"` as a per-language default for Astro, Dart, EEx, Elixir, Elm, Go, GraphQL, HEEx, Kotlin, Rust, Starlark, and Zig. Every other language uses the top-level default above. Use [`languages`](#languages) to configure individual languages differently.
+>>>>>>> release/v1.17.2
 
 **Options**
 
@@ -2298,11 +2789,11 @@ Similar to `modifications`, but behaves like `on` when range formatting cannot b
 }
 ```
 
-Tools that rewrite files on disk instead of printing the formatted contents to stdout (such as `cargo fmt`) are not compatible with `"external"`: since Orion Studio reads the formatted buffer from stdout, a formatter that emits nothing there will not update the buffer. For Rust, use `"formatter": "language_server"` or invoke `rustfmt` directly (which supports stdin/stdout via `--emit stdout`) instead of `cargo fmt`.
+Tools that rewrite files on disk instead of printing the formatted contents to stdout (such as `cargo fmt`) are not compatible with `"external"`: since Zed reads the formatted buffer from stdout, a formatter that emits nothing there will not update the buffer. For Rust, use `"formatter": "language_server"` or invoke `rustfmt` directly (which supports stdin/stdout via `--emit stdout`) instead of `cargo fmt`.
 
 3. External formatters may optionally include a `{buffer_path}` placeholder which at runtime will include the path of the buffer being formatted. Formatters operate by receiving file content via standard input, reformatting it and then outputting it to standard output and so normally don't know the filename of what they are formatting. Tools like Prettier support receiving the file path via a command line argument which can then be used to impact formatting decisions.
 
-WARNING: `{buffer_path}` should not be used to direct your formatter to read from a filename. Your formatter should only read from standard input and should not read or write files directly.
+> **Warning:** `{buffer_path}` should not be used to direct your formatter to read from a filename. Your formatter should only read from standard input and should not read or write files directly.
 
 ```json [settings]
   "formatter": {
@@ -2352,6 +2843,51 @@ If any of the formatters fails, the subsequent ones will still be executed.
   "formatter": "none"
 }
 ```
+
+## Code Actions on Format {#code-actions-on-format}
+
+- Description: Language-server code actions to run before formatting, both manually and on save.
+- Setting: `code_actions_on_format`
+- Default: `{}`
+
+Map code-action kinds to booleans:
+
+```json [settings]
+{
+  "code_actions_on_format": {
+    "source.organizeImports": true
+  }
+}
+```
+
+Go and Python enable import organization by default through their `languages` settings.
+`format_on_save: "off"` suppresses these actions on save, but `formatter: "none"` does not disable them.
+
+## Prettier {#prettier}
+
+- Description: Configure Zed's built-in Prettier integration.
+- Setting: `prettier`
+- Default:
+
+```json [settings]
+{
+  "prettier": {
+    "allowed": false,
+    "plugins": [],
+    "parser": ""
+  }
+}
+```
+
+**Options**
+
+- `allowed`: Whether automatic formatter selection can use Prettier.
+- `plugins`: Prettier plugins to use.
+- `parser`: Parser preference, or an empty string to leave it unspecified.
+
+The default `languages` settings enable Prettier for languages such as JavaScript, TypeScript, CSS, JSON, and Markdown.
+Other keys in this object are passed to Prettier as options when Zed uses its own Prettier installation rather than one installed in the project.
+Unless set here, `tabWidth`, `printWidth`, and `useTabs` follow `tab_size`, `preferred_line_length`, and `hard_tabs`.
 
 ## Auto close
 
@@ -2407,7 +2943,11 @@ The result is still `)))` and not `))))))`, which is what it would be by default
 }
 ```
 
+<<<<<<< HEAD
 Use `"..."` to add patterns without repeating Orion Studio's defaults. In project settings, it extends the user or parent configuration value. Omit `"..."` to replace the inherited list.
+=======
+Use `"..."` to add patterns without repeating Zed's defaults. In project settings, it extends the user or parent configuration value. Omit `"..."` to replace the inherited list.
+>>>>>>> release/v1.17.2
 
 ```json [settings]
 {
@@ -2429,7 +2969,11 @@ Inherited patterns are inserted at `"..."`, and duplicates keep their first occu
 }
 ```
 
+<<<<<<< HEAD
 Use `"..."` to add patterns without repeating Orion Studio's defaults. In project settings, it extends the user or parent configuration value. Omit `"..."` to replace the inherited list.
+=======
+Use `"..."` to add patterns without repeating Zed's defaults. In project settings, it extends the user or parent configuration value. Omit `"..."` to replace the inherited list.
+>>>>>>> release/v1.17.2
 
 ```json [settings]
 {
@@ -2442,7 +2986,7 @@ Inherited patterns are inserted at `"..."`, and duplicates keep their first occu
 ## File Scan Depth
 
 - Setting: `file_scan_depth`
-- Description: Maximum directory depth that Orion Studio eagerly indexes outside of git repositories. Directories at this depth or deeper are indexed on demand: when expanded in the project panel or when a file inside them is opened. Contents of directories that were not indexed yet are invisible to the file finder and project search. When directories get deferred, the status bar of the affected window shows a brief "Partial file index" message. Set to `0` to always index everything eagerly and activate all git repositories immediately.
+- Description: Maximum directory depth that Zed eagerly indexes outside of git repositories. Directories at this depth or deeper are indexed on demand: when expanded in the project panel or when a file inside them is opened. Contents of directories that were not indexed yet are invisible to the file finder and project search. When directories get deferred, the status bar of the affected window shows a brief "Partial file index" message. Set to `0` to always index everything eagerly and activate all git repositories immediately.
 - Default: `5`
 
 ```json [settings]
@@ -2494,30 +3038,42 @@ In multi-folder projects, depth is measured from each root folder separately.
 }
 ```
 
-When set to `expanded`, symbolic links are only scanned after you explicitly expand them in the project panel. When set to `always`, Orion Studio follows all symbolic links and scans their contents when indexing the project, unless they match gitignore rules. The `always` option may have performance implications for projects with many or deeply nested symlinks.
+When set to `expanded`, symbolic links are only scanned after you explicitly expand them in the project panel. When set to `always`, Zed follows all symbolic links and scans their contents when indexing the project, unless they match gitignore rules. The `always` option may have performance implications for projects with many or deeply nested symlinks.
 
 ## File Types
 
 - Setting: `file_types`
-- Description: Configure how Orion Studio selects a language for a file based on its filename or extension. Supports glob entries.
+- Description: Configure how Zed selects a language for a file based on its filename or extension. Supports glob entries.
 - Default:
 
 ```json [settings]
 {
   "file_types": {
     "JSONC": [
+<<<<<<< HEAD
       "**/.zed/**/*.json",
       "**/zed/**/*.json",
       "**/Orion Studio/**/*.json",
       "**/.vscode/**/*.json"
     ],
+=======
+      "**/.zed/*.json",
+      "**/.vscode/**/*.json",
+      "**/{zed,Zed}/{settings,keymap,tasks,debug}.json",
+      "tsconfig*.json"
+    ],
+    "Markdown": [".rules", ".cursorrules", ".windsurfrules", ".clinerules"],
+>>>>>>> release/v1.17.2
     "Env": [".env.*"]
   }
 }
 ```
 
+<<<<<<< HEAD
 The `.zed`, `zed`, and `Orion Studio` patterns remain in the runtime defaults so legacy project and user configuration files continue to be recognized.
 
+=======
+>>>>>>> release/v1.17.2
 **Examples**
 
 To interpret all `.c` files as C++, files called `MyLockFile` as TOML and files starting with `Dockerfile` as Dockerfile:
@@ -2534,6 +3090,9 @@ To interpret all `.c` files as C++, files called `MyLockFile` as TOML and files 
 
 ## Diagnostics
 
+Configure `diagnostics` in your user `settings.json`. It isn't supported in a
+project's `.zed/settings.json`.
+
 - Description: Configuration for diagnostics-related features.
 - Setting: `diagnostics`
 - Default:
@@ -2543,6 +3102,10 @@ To interpret all `.c` files as C++, files called `MyLockFile` as TOML and files 
   "diagnostics": {
     "button": true,
     "include_warnings": true,
+    "lsp_pull_diagnostics": {
+      "enabled": true,
+      "debounce_ms": 50
+    },
     "inline": {
       "enabled": false
     }
@@ -2554,6 +3117,16 @@ To interpret all `.c` files as C++, files called `MyLockFile` as TOML and files 
 
 - `button`: Whether to show the project diagnostics button in the status bar
 - `include_warnings`: Whether to show warnings or not by default
+
+### LSP Pull Diagnostics {#lsp-pull-diagnostics}
+
+- Description: Configure requests to language servers that support pull diagnostics.
+- Setting: `lsp_pull_diagnostics`
+
+| Setting       | Default | Description                                                                            |
+| ------------- | ------- | -------------------------------------------------------------------------------------- |
+| `enabled`     | `true`  | Whether to request pull diagnostics.                                                   |
+| `debounce_ms` | `50`    | Minimum delay before requesting diagnostics, in milliseconds; `0` disables debouncing. |
 
 ### Inline Diagnostics
 
@@ -2659,6 +3232,55 @@ To interpret all `.c` files as C++, files called `MyLockFile` as TOML and files 
     },
     "hunk_style": "staged_hollow"
   }
+}
+```
+
+### Git Integration and Display {#git-integration-and-display}
+
+These settings belong inside the `git` object.
+
+| Setting                      | Default             | Description                                                            |
+| ---------------------------- | ------------------- | ---------------------------------------------------------------------- |
+| `disable_git`                | `false`             | Disable all Git integration, overriding the individual switches.       |
+| `enable_status`              | `true`              | Enable Git status tracking.                                            |
+| `enable_diff`                | `true`              | Enable Git diff display.                                               |
+| `blame.show_avatar`          | `true`              | Show the commit author's avatar in blame information.                  |
+| `file_diff.show_full_file`   | `true`              | Show the full file when opening a file diff, rather than changes only. |
+| `path_style`                 | `"file_name_first"` | Use `"file_name_first"` or `"file_path_first"` in Git views.           |
+| `show_stage_restore_buttons` | `true`              | Show stage and restore buttons on diff hunks.                          |
+
+### Git Dates
+
+In the Settings Editor, open **Version Control** to set **Date Format** and each
+view's **Date Style**. The Git Panel's date style is under **Panels**.
+
+`git.date_format` controls absolute dates across Git views:
+
+- `"locale"` (default): keep each view's existing date format.
+- `"iso"`: `YYYY-MM-DD HH:MM`.
+- A [strftime format](https://man7.org/linux/man-pages/man3/strftime.3.html), such as
+  `"%Y-%m-%d %H:%M:%S %z"`.
+
+Dates use your local time zone. Empty or invalid formats fall back to `"locale"`.
+Hovers, tooltips, and commit views always show absolute dates using this format.
+
+Each view has its own `date_style`, either `"relative"` or `"absolute"`. The default
+is `"relative"` for blame, inline blame (including the status bar), branch and stash
+pickers, and Git Panel history. Git Graph rows default to `"absolute"`.
+
+Or add this to your settings.json:
+
+```json [settings]
+{
+  "git": {
+    "date_format": "%Y-%m-%d %H:%M",
+    "blame": { "date_style": "relative" },
+    "inline_blame": { "date_style": "relative" },
+    "branch_picker": { "date_style": "relative" },
+    "stash_picker": { "date_style": "relative" }
+  },
+  "git_panel": { "date_style": "relative" },
+  "git_graph": { "date_style": "absolute" }
 }
 ```
 
@@ -2811,7 +3433,7 @@ Example:
 {
   "git": {
     "branch_picker": {
-      "show_author_name": false
+      "show_author_name": true
     }
   }
 }
@@ -2819,13 +3441,13 @@ Example:
 
 **Options**
 
-1. Show the author name in the branch picker:
+1. Hide the author name in the branch picker:
 
 ```json [settings]
 {
   "git": {
     "branch_picker": {
-      "show_author_name": true
+      "show_author_name": false
     }
   }
 }
@@ -2902,6 +3524,45 @@ Example:
   }
 }
 ```
+
+### Auto Fetch
+
+- Description: Whether and how often to automatically fetch the default branch's remote and the current branch's upstream remote in the background. If the default branch is local, its upstream remote is used. If both refer to the same remote, it is fetched only once. Other remotes are not fetched. Auto-fetch never prompts for credentials, so it relies on credentials that can be supplied without interaction, such as an SSH agent or a credential helper answering from a keychain. It is also disabled for repositories in worktrees you have not trusted.
+- Setting: `auto_fetch`
+- Default:
+
+```json [settings]
+{
+  "git": {
+    "auto_fetch": {
+      "enabled": false,
+      "interval_secs": 60
+    }
+  }
+}
+```
+
+**Options**
+
+- `enabled`: Whether to automatically fetch in the background. Disabling it stops future fetches without interrupting a fetch already queued or running.
+- `interval_secs`: How long to wait between automatic fetches, in seconds, starting after the previous fetch completes. Only applies when `enabled` is `true`. Values below 15 are clamped to 15.
+
+In remote development, auto-fetch runs on the host that owns the checkout and
+sends repository updates to your local Zed window. Your user settings are forwarded
+to the SSH server; server settings override them. In a shared project, the host's
+settings control auto-fetch for all collaborators. Configure `git.auto_fetch` in
+user or server settings; Git settings are not read from project `.zed/settings.json`
+files.
+
+## Git Commit Buffer Font Size {#git-commit-buffer-font-size}
+
+- Description: Font size for commit messages in the Git Panel and commit modal, in pixels.
+- Setting: `git_commit_buffer_font_size`
+- Default: `12`
+
+**Options**
+
+Numbers from `6` to `100` pixels, inclusive.
 
 ## Go to Definition Fallback
 
@@ -3000,7 +3661,11 @@ Example:
 }
 ```
 
+<<<<<<< HEAD
 Use `"..."` to add patterns without repeating Orion Studio's defaults. In project settings, it extends the user or parent configuration value. Omit `"..."` to replace the inherited list.
+=======
+Use `"..."` to add patterns without repeating Zed's defaults. In project settings, it extends the user or parent configuration value. Omit `"..."` to replace the inherited list.
+>>>>>>> release/v1.17.2
 
 ```json [settings]
 {
@@ -3124,9 +3789,9 @@ Inherited patterns are inserted at `"..."`, and duplicates keep their first occu
 
 ## Icon Theme
 
-- Description: The icon theme setting can be specified in two forms - either as the name of an icon theme or as an object containing the `mode`, `dark`, and `light` icon themes for files/folders inside Orion Studio.
+- Description: The icon theme setting can be specified in two forms - either as the name of an icon theme or as an object containing the `mode`, `dark`, and `light` icon themes for files/folders inside Zed.
 - Setting: `icon_theme`
-- Default: `Orion Studio (Default)`
+- Default: `Zed (Default)`
 
 ### Icon Theme Object
 
@@ -3138,8 +3803,8 @@ Inherited patterns are inserted at `"..."`, and duplicates keep their first occu
 {
   "icon_theme": {
     "mode": "system",
-    "dark": "Orion Studio (Default)",
-    "light": "Orion Studio (Default)"
+    "dark": "Zed (Default)",
+    "light": "Zed (Default)"
   }
 }
 ```
@@ -3158,8 +3823,8 @@ Inherited patterns are inserted at `"..."`, and duplicates keep their first occu
 {
   "icon_theme": {
     "mode": "dark",
-    "dark": "Orion Studio (Default)",
-    "light": "Orion Studio (Default)"
+    "dark": "Zed (Default)",
+    "light": "Zed (Default)"
   }
 }
 ```
@@ -3170,8 +3835,8 @@ Inherited patterns are inserted at `"..."`, and duplicates keep their first occu
 {
   "icon_theme": {
     "mode": "light",
-    "dark": "Orion Studio (Default)",
-    "light": "Orion Studio (Default)"
+    "dark": "Zed (Default)",
+    "light": "Zed (Default)"
   }
 }
 ```
@@ -3182,8 +3847,8 @@ Inherited patterns are inserted at `"..."`, and duplicates keep their first occu
 {
   "icon_theme": {
     "mode": "system",
-    "dark": "Orion Studio (Default)",
-    "light": "Orion Studio (Default)"
+    "dark": "Zed (Default)",
+    "light": "Zed (Default)"
   }
 }
 ```
@@ -3192,7 +3857,7 @@ Inherited patterns are inserted at `"..."`, and duplicates keep their first occu
 
 - Description: The name of the dark icon theme.
 - Setting: `dark`
-- Default: `Orion Studio (Default)`
+- Default: `Zed (Default)`
 
 **Options**
 
@@ -3202,7 +3867,7 @@ Run the {#action icon_theme_selector::Toggle} action in the command palette to s
 
 - Description: The name of the light icon theme.
 - Setting: `light`
-- Default: `Orion Studio (Default)`
+- Default: `Zed (Default)`
 
 **Options**
 
@@ -3264,6 +3929,7 @@ Run the {#action icon_theme_selector::Toggle} action in the command palette to s
     "enabled": false,
     "show_type_hints": true,
     "show_parameter_hints": true,
+    "show_value_hints": true,
     "show_other_hints": true,
     "show_background": false,
     "edit_debounce_ms": 700,
@@ -3275,11 +3941,13 @@ Run the {#action icon_theme_selector::Toggle} action in the command palette to s
 
 **Options**
 
+`show_value_hints` toggles value hints.
+
 Inlay hints querying consists of two parts: editor (client) and LSP server.
 When the inlay settings above are changed to enable the hints, the editor will start to query certain types of hints and react on LSP hint refresh request from the server.
 At this point, the server may or may not return hints depending on its implementation, further configuration might be needed, refer to the corresponding LSP server documentation.
 
-The following languages have inlay hints preconfigured by Orion Studio:
+The following languages have inlay hints preconfigured by Zed:
 
 - [Go](../languages/go.md)
 - [Rust](../languages/rust.md)
@@ -3288,7 +3956,7 @@ The following languages have inlay hints preconfigured by Orion Studio:
 
 Use the `lsp` section for the server configuration. Examples are provided in the corresponding language documentation.
 
-Hints are not instantly queried in Orion Studio, two kinds of debounces are used, either may be set to 0 to be disabled.
+Hints are not instantly queried in Zed, two kinds of debounces are used, either may be set to 0 to be disabled.
 Settings-related hint updates are not debounced.
 
 All possible config values for `toggle_on_modifiers_press` are:
@@ -3432,7 +4100,7 @@ The following settings can be overridden for each specific language:
 - [`soft_wrap`](#soft-wrap)
 - [`soft_wrap_indent`](#soft-wrap-indent)
 - [`tab_size`](#tab-size)
-- [`use_autoclose`](#use-autoclose)
+- [`use_autoclose`](#auto-close)
 - [`always_treat_brackets_as_autoclosed`](#always-treat-brackets-as-autoclosed)
 
 These values take in the same options as the root-level settings with the same name.
@@ -3462,6 +4130,19 @@ Example:
 }
 ```
 
+## Language Servers {#language-servers}
+
+- Description: Select and order language servers, usually within `languages.<Language>`.
+- Setting: `language_servers`
+- Default: `["..."]`
+
+**Options**
+
+An ordered list of server IDs.
+Prefix a server ID with `!` to disable it, or use `"..."` to include the remaining eligible servers.
+Opt-in servers must be named explicitly.
+See [Choosing Language Servers](../configuring-languages.md#choosing-language-servers).
+
 ## Language Models
 
 - Description: Configuration for language model providers
@@ -3474,15 +4155,43 @@ Example:
     "anthropic": {
       "api_url": "https://api.anthropic.com"
     },
+    "anthropic_compatible": {},
+    "bedrock": {},
     "google": {
       "api_url": "https://generativelanguage.googleapis.com"
     },
     "ollama": {
       "api_url": "http://localhost:11434"
     },
+    "llama.cpp": {
+      "api_url": "http://localhost:8080"
+    },
     "openai": {
       "api_url": "https://api.openai.com/v1"
-    }
+    },
+    "openai_compatible": {},
+    "opencode": {
+      "api_url": "https://opencode.ai/zen"
+    },
+    "open_router": {
+      "api_url": "https://openrouter.ai/api/v1"
+    },
+    "lmstudio": {
+      "api_url": "http://localhost:1234/api/v0"
+    },
+    "deepseek": {
+      "api_url": "https://api.deepseek.com/v1"
+    },
+    "mistral": {
+      "api_url": "https://api.mistral.ai/v1"
+    },
+    "vercel_ai_gateway": {
+      "api_url": "https://ai-gateway.vercel.sh/v1"
+    },
+    "x_ai": {
+      "api_url": "https://api.x.ai/v1"
+    },
+    "zed.dev": {}
   }
 }
 ```
@@ -3490,6 +4199,8 @@ Example:
 **Options**
 
 Configuration for various AI model providers including API URLs and authentication settings.
+See [LLM Providers](../ai/llm-providers.md#choose-a-model-access-path) for access methods, provider configuration, and custom model catalogs.
+Edit-prediction providers are configured separately under `edit_predictions`.
 
 ## Line Indicator Format
 
@@ -3548,6 +4259,71 @@ Configuration for various AI model providers including API URLs and authenticati
 
 `boolean` values
 
+## Log {#log}
+
+- Description: Change how much Zed writes to its log for specific parts of the app.
+- Setting: `log`
+- Default: `{}`
+
+Use this to get more detail while troubleshooting a feature, or to silence noisy messages in the Zed log ({#action zed::OpenLog}).
+By default, Zed logs messages at `info` level and above.
+
+**Options**
+
+Keys are log scopes, usually crate names such as `client` or `project`.
+Use a `::`-separated module path, such as `project::lsp_store`, for finer control.
+Values are `"off"`, `"error"`, `"warn"`, `"info"`, `"debug"`, or `"trace"`.
+Changes apply without restarting Zed.
+
+```json [settings]
+{
+  "log": {
+    "client": "warn",
+    "project::lsp_store": "debug"
+  }
+}
+```
+
+## Markdown Preview {#markdown-preview}
+
+- Description: Appearance and opening behavior of Markdown previews.
+- Setting: `markdown_preview`
+- Default:
+
+```json [settings]
+{
+  "markdown_preview": {
+    "font_size": null,
+    "font_family": null,
+    "code_font_family": null,
+    "heading_font_weight": 600,
+    "open_markdown_files_in_preview": false,
+    "limit_content_width": true,
+    "max_width": 800
+  }
+}
+```
+
+**Options**
+
+- `font_size`: Font size in pixels, from `6` to `100`, or `null` to use the configured `ui_font_size`.
+- `font_family`: Font family for preview text, or `null` to use `ui_font_family`.
+- `code_font_family`: Font family for code blocks and inline code, or `null` to use `buffer_font_family`.
+- `heading_font_weight`: Font weight for headings in CSS units, from `100` to `900`.
+- `open_markdown_files_in_preview`: Whether to open Markdown files in the rendered preview automatically.
+- `limit_content_width`: Whether to constrain and center preview content using `max_width`.
+- `max_width`: Maximum content width in pixels when `limit_content_width` is enabled.
+
+## Mermaid Font Family {#mermaid-font-family}
+
+- Description: Font family for text in Mermaid diagrams rendered in the Agent Panel and Markdown preview.
+- Setting: `mermaid_font_family`
+- Default: `null` (inherits `ui_font_family`)
+
+**Options**
+
+A font family name, or leave unset to inherit the configured `ui_font_family`.
+
 ## Max Tabs
 
 - Description: Maximum number of tabs to show in the tab bar
@@ -3567,6 +4343,16 @@ Positive `integer` values or `null` for unlimited tabs
 **Options**
 
 `boolean` values
+
+## Modeline Lines
+
+- Description: Number of lines to search for [modelines](../modelines.md) at the beginning and end of files
+- Setting: `modeline_lines`
+- Default: `5`
+
+**Options**
+
+Positive `integer` values, or `0` to disable modeline parsing
 
 ## Multi Cursor Modifier
 
@@ -3616,7 +4402,7 @@ Positive `integer` values or `null` for unlimited tabs
 
 ## Network Proxy
 
-- Description: Configure a network proxy for Orion Studio.
+- Description: Configure a network proxy for Zed.
 - Setting: `proxy`
 - Default: `null`
 
@@ -3635,7 +4421,7 @@ The following URI schemes are supported:
 
 `http` will be used when no scheme is specified.
 
-By default no proxy will be used, or Orion Studio will attempt to retrieve proxy settings from environment variables, such as `http_proxy`, `HTTP_PROXY`, `https_proxy`, `HTTPS_PROXY`, `all_proxy`, `ALL_PROXY`, `no_proxy` and `NO_PROXY`.
+By default no proxy will be used, or Zed will attempt to retrieve proxy settings from environment variables, such as `http_proxy`, `HTTP_PROXY`, `https_proxy`, `HTTPS_PROXY`, `all_proxy`, `ALL_PROXY`, `no_proxy` and `NO_PROXY`.
 
 For example, to set an `http` proxy, add the following to your settings:
 
@@ -3654,6 +4440,41 @@ Or to set a `socks5` proxy:
 ```
 
 If you wish to exclude certain hosts from using the proxy, set the `NO_PROXY` environment variable. This accepts a comma-separated list of hostnames, host suffixes, IPv4/IPv6 addresses or blocks that should not use the proxy. For example if your environment included `NO_PROXY="google.com, 192.168.1.0/24"` all hosts in `192.168.1.*`, `google.com` and `*.google.com` would bypass the proxy. See [reqwest NoProxy docs](https://docs.rs/reqwest/latest/reqwest/struct.NoProxy.html#method.from_string) for more.
+
+## Server URL {#server-url}
+
+- Description: URL of the Zed service.
+- Setting: `server_url`
+- Default: `"https://zed.dev"`
+
+The `ZED_SERVER_URL` environment variable takes precedence over this setting.
+
+## Default Open Behavior {#default-open-behavior}
+
+- Description: Default behavior when opening projects through the UI or external open requests.
+- Setting: `default_open_behavior`
+- Default: `"existing_window"`
+
+**Options**
+
+- `"existing_window"`: Open projects in the current window.
+- `"new_window"`: Prefer a new window.
+
+External requests can still reuse an existing project for matching subpaths.
+See [Windows & Projects](../windows-and-projects.md#via-settings).
+
+## CLI Default Open Behavior {#cli-default-open-behavior}
+
+- Description: Default behavior when opening paths from the CLI without an explicit opening flag.
+- Setting: `cli_default_open_behavior`
+- Default: `"existing_window"`
+
+**Options**
+
+- `"existing_window"`: Open projects in the current window.
+- `"new_window"`: Prefer a new window, but reuse an existing project for matching subpaths.
+
+See [CLI Reference](./cli.md).
 
 ## On Last Window Closed
 
@@ -3685,6 +4506,11 @@ If you wish to exclude certain hosts from using the proxy, set the `NO_PROXY` en
 - Setting: `on_new_window`
 - Default: `"launchpad"`
 
+<<<<<<< HEAD
+=======
+In the Settings Editor, search for `On New Window` and choose an option.
+
+>>>>>>> release/v1.17.2
 **Options**
 
 1. Show an empty untitled buffer:
@@ -3703,6 +4529,32 @@ If you wish to exclude certain hosts from using the proxy, set the `NO_PROXY` en
 }
 ```
 
+<<<<<<< HEAD
+=======
+3. Open a README when a new or reopened project has no open items:
+
+In the Settings Editor, set `On New Window` to `Readme`.
+
+Or add this to your settings.json:
+
+```json [settings]
+{
+  "on_new_window": "readme"
+}
+```
+
+Zed opens one README from the first project root with a match.
+Zed checks `README.md`, `readme.md`, `Readme.md`, `README`, `readme`, `Readme`, `README.txt`, `readme.txt`, and `Readme.txt`, in that order.
+These are direct root-level file checks, not a directory scan.
+Other spellings do not match, even on case-insensitive filesystems.
+File-index exclusions do not affect README discovery.
+Adding a folder to an already open project does not open a README.
+Files passed when opening the project and restored tabs take precedence.
+The README opens in a temporary [preview tab](#preview-tabs) when `preview_tabs.enabled` is `true`, or a regular tab otherwise.
+Zed uses your existing file opener settings, without forcing a rendered Markdown preview.
+If no matching README exists, Zed leaves the project's pane empty.
+
+>>>>>>> release/v1.17.2
 ## Instrumentation
 
 - Description: Configuration for developer-oriented instrumentation tools (profilers, tracers, etc.) that can be toggled at runtime.
@@ -3731,7 +4583,7 @@ If you wish to exclude certain hosts from using the proxy, set the `NO_PROXY` en
 
 ## Profiles
 
-- Description: Configuration profiles that can be temporarily applied on top of existing settings or Orion Studio's defaults.
+- Description: Configuration profiles that can be temporarily applied on top of existing settings or Zed's defaults.
 - Setting: `profiles`
 - Default: `{}`
 
@@ -3741,7 +4593,7 @@ Each profile is an object with the following optional fields:
 
 - `base`: What settings to start from before applying the profile's overrides.
   - `"user"` (default): Apply on top of your current user settings.
-  - `"default"`: Apply on top of Orion Studio's default settings, ignoring user customizations.
+  - `"default"`: Apply on top of Zed's default settings, ignoring user customizations.
 - `settings`: The settings overrides for this profile.
 
 Examples:
@@ -3859,6 +4711,8 @@ Examples:
 
 ## Call Hierarchy
 
+These settings belong inside the `call_hierarchy` object.
+
 ### Modal Max Width
 
 - Description: Max-width of the call hierarchy modal. It can take one of these values: `small`, `medium`, `large`, `xlarge`, and `full`.
@@ -3866,6 +4720,8 @@ Examples:
 - Default: `medium`
 
 ## File Finder
+
+These settings belong inside the `file_finder` object.
 
 ### File Icons
 
@@ -3884,6 +4740,38 @@ Examples:
 - Description: Determines whether the file finder should skip focus for the active file in search results.
 - Setting: `skip_focus_for_active_in_search`
 - Default: `true`
+
+### Include Ignored {#file-finder-include-ignored}
+
+- Description: Which ignored files to include in file finder results.
+- Setting: `include_ignored`
+- Default: `"smart"`
+
+**Options**
+
+- `"all"`: Include indexed ignored files.
+- `"indexed"`: Exclude ignored files unless explicitly included, such as through `file_scan_inclusions`.
+- `"smart"`: Include ignored files for each searched worktree whose root is itself ignored.
+
+### Include Channels {#file-finder-include-channels}
+
+- Description: Include text channels in file finder results.
+- Setting: `include_channels`
+- Default: `false`
+
+**Options**
+
+`boolean` values
+
+### Prefill Query from Selection {#file-finder-prefill-query-from-selection}
+
+- Description: Prefill the file finder query with text selected in the focused item, such as an editor or terminal.
+- Setting: `prefill_query_from_selection`
+- Default: `false`
+
+**Options**
+
+`boolean` values
 
 ## Pane Split Direction Horizontal
 
@@ -3935,7 +4823,7 @@ Examples:
 
 ## Preferred Line Length
 
-- Description: The column at which to soft-wrap lines, for buffers where soft-wrap is enabled.
+- Description: The column at which to soft-wrap lines, for buffers where soft-wrap is enabled. The {#action editor::Rewrap} action also wraps to this column by default, whether or not soft-wrap is enabled.
 - Setting: `preferred_line_length`
 - Default: `80`
 
@@ -3965,7 +4853,11 @@ List of `string` glob patterns
 }
 ```
 
+<<<<<<< HEAD
 Use `"..."` to add patterns without repeating Orion Studio's defaults. In project settings, it extends the user or parent configuration value. Omit `"..."` to replace the inherited list.
+=======
+Use `"..."` to add patterns without repeating Zed's defaults. In project settings, it extends the user or parent configuration value. Omit `"..."` to replace the inherited list.
+>>>>>>> release/v1.17.2
 
 ```json [settings]
 {
@@ -3974,6 +4866,33 @@ Use `"..."` to add patterns without repeating Orion Studio's defaults. In projec
 ```
 
 Inherited patterns are inserted at `"..."`, and duplicates keep their first occurrence.
+<<<<<<< HEAD
+=======
+
+## SSH Connections {#ssh-connections}
+
+- Description: SSH servers and their projects shown in the Remote Projects dialog ({#kb projects::OpenRemote}).
+- Setting: `ssh_connections`
+- Default: `[]`
+
+Zed adds an entry when you connect to a new server from that dialog, and you can edit the entries directly:
+
+```json [settings]
+{
+  "ssh_connections": [
+    {
+      "host": "192.168.1.10",
+      "username": "me",
+      "nickname": "dev-box",
+      "projects": [{ "paths": ["~/code/zed/zed"] }]
+    }
+  ]
+}
+```
+
+Each entry requires `host`.
+Optional fields include `username`, `port`, `args`, `nickname`, `projects`, `upload_binary_over_ssh`, `port_forwards`, and `connection_timeout` in seconds, all described in [Remote Development Configuration](../remote-development.md#configuration).
+>>>>>>> release/v1.17.2
 
 ## Read SSH Config
 
@@ -4051,6 +4970,16 @@ List of strings containing any combination of:
 - `"right"`: Resize right dock panels together
 - `"bottom"`: Resize bottom dock panels together
 
+## Reveal if Open {#reveal-if-open}
+
+- Description: Reveal an already-open file in its existing pane instead of opening it in the active pane, unless the operation explicitly selects a destination pane.
+- Setting: `reveal_if_open`
+- Default: `false`
+
+**Options**
+
+`boolean` values
+
 ## Restore on File Reopen
 
 - Description: Whether to attempt to restore previous file's state when opening it again. The state is stored per pane.
@@ -4069,7 +4998,7 @@ List of strings containing any combination of:
 
 **Options**
 
-1. Restore all workspaces that were open when quitting Orion Studio:
+1. Restore all workspaces that were open when quitting Zed:
 
 ```json [settings]
 {
@@ -4186,6 +5115,22 @@ Non-negative `integer` values
 **Options**
 
 Non-negative `integer` values
+
+## Sticky Scroll {#sticky-scroll}
+
+- Description: Keep enclosing scopes visible at the top of the editor while scrolling.
+- Setting: `sticky_scroll`
+- Default:
+
+```json [settings]
+{
+  "sticky_scroll": {
+    "enabled": false
+  }
+}
+```
+
+This is separate from `project_panel.sticky_scroll`, which controls sticky folders in the Project Panel.
 
 ## Search
 
@@ -4571,7 +5516,7 @@ Positive integer values
 
 ## Use Auto Surround
 
-- Description: Whether to automatically surround selected text when typing opening parenthesis, bracket, brace, single or double quote characters. For example, when you select text and type '(', Orion Studio will surround the text with ().
+- Description: Whether to automatically surround selected text when typing opening parenthesis, bracket, brace, single or double quote characters. For example, when you select text and type '(', Zed will surround the text with ().
 - Setting: `use_auto_surround`
 - Default: `true`
 
@@ -4581,7 +5526,7 @@ Positive integer values
 
 ## Use System Path Prompts
 
-- Description: Whether to use the system provided dialogs for Open and Save As. When set to false, Orion Studio will use the built-in keyboard-first pickers.
+- Description: Whether to use the system provided dialogs for Open and Save As. When set to false, Zed will use the built-in keyboard-first pickers.
 - Setting: `use_system_path_prompts`
 - Default: `true`
 
@@ -4591,7 +5536,7 @@ Positive integer values
 
 ## Use System Prompts
 
-- Description: Whether to use the system provided dialogs for prompts, such as confirmation prompts. When set to false, Orion Studio will use its built-in prompts. Note that on Linux, this option is ignored and Orion Studio will always use the built-in prompts.
+- Description: Whether to use the system provided dialogs for prompts, such as confirmation prompts. When set to false, Zed will use its built-in prompts. Note that on Linux, this option is ignored and Zed will always use the built-in prompts.
 - Setting: `use_system_prompts`
 - Default: `true`
 
@@ -4621,7 +5566,7 @@ List of `integer` column numbers
 
 ## Tasks
 
-- Description: Configuration for tasks that can be run within Orion Studio
+- Description: Configuration for tasks that can be run within Zed
 - Setting: `tasks`
 - Default:
 
@@ -4630,7 +5575,7 @@ List of `integer` column numbers
   "tasks": {
     "variables": {},
     "enabled": true,
-    "prefer_lsp": false
+    "prefer_lsp": true
   }
 }
 ```
@@ -4639,11 +5584,11 @@ List of `integer` column numbers
 
 - `variables`: Custom variables for task configuration
 - `enabled`: Whether tasks are enabled
-- `prefer_lsp`: Whether to prefer LSP-provided tasks over Orion Studio language extension ones
+- `prefer_lsp`: Whether to prefer LSP-provided tasks over Zed language extension ones
 
 ## Telemetry
 
-- Description: Control what info is collected by Orion Studio.
+- Description: Control what info is collected by Zed.
 - Setting: `telemetry`
 - Default:
 
@@ -4651,7 +5596,8 @@ List of `integer` column numbers
 {
   "telemetry": {
     "diagnostics": true,
-    "metrics": true
+    "metrics": true,
+    "anthropic_retention": false
   }
 }
 ```
@@ -4670,9 +5616,19 @@ List of `integer` column numbers
 
 ### Metrics
 
-- Description: Setting for sending anonymized usage data, such as what languages you're using Orion Studio with.
+- Description: Setting for sending anonymized usage data, such as what languages you're using Zed with.
 - Setting: `metrics`
 - Default: `true`
+
+**Options**
+
+`boolean` values
+
+### Anthropic Retention {#telemetry-anthropic-retention}
+
+- Description: Allow requests to Anthropic models that cannot be offered with Zero Data Retention.
+- Setting: `anthropic_retention`
+- Default: `false`
 
 **Options**
 
@@ -4687,7 +5643,7 @@ List of `integer` column numbers
 ```json [settings]
 {
   "terminal": {
-    "alternate_scroll": "off",
+    "alternate_scroll": "on",
     "blinking": "terminal_controlled",
     "copy_on_select": false,
     "keep_selection_on_copy": true,
@@ -4699,19 +5655,20 @@ List of `integer` column numbers
     "detect_venv": {
       "on": {
         "directories": [".env", "env", ".venv", "venv"],
-        "activate_script": "default"
+        "activate_script": "default",
+        "conda_manager": "auto"
       }
     },
     "env": {},
     "font_family": null,
     "font_features": null,
     "font_size": null,
-    "line_height": "comfortable",
+    "line_height": "standard",
     "minimum_contrast": 45,
     "option_as_meta": false,
     "button": true,
     "shell": "system",
-    "scroll_multiplier": 3.0,
+    "scroll_multiplier": 1.0,
     "toolbar": {
       "breadcrumbs": false
     },
@@ -4722,6 +5679,20 @@ List of `integer` column numbers
   }
 }
 ```
+
+### Terminal: Sizing and Behavior {#terminal-sizing-and-behavior}
+
+These settings belong inside the `terminal` object.
+
+| Setting                    | Default | Description                                                                                                                          |
+| -------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `flexible`                 | `true`  | Use flexible, proportional width when docked to the left or right.                                                                   |
+| `default_width`            | `640`   | Default width in pixels when docked to the left or right with fixed sizing.                                                          |
+| `default_height`           | `320`   | Default height in pixels when docked to the bottom.                                                                                  |
+| `font_weight`              | `400`   | Font weight in CSS units, from `100` to `900`.                                                                                       |
+| `max_scroll_history_lines` | `10000` | Scrollback line limit for non-task terminals, capped at `100000`; `0` disables scrollback. Changes apply to newly created terminals. |
+| `show_count_badge`         | `false` | Show the number of open terminals on the panel icon.                                                                                 |
+| `bell`                     | `"off"` | Use `"system"` to play the OS alert sound for the terminal bell, or `"off"` for silence.                                             |
 
 ### Terminal: Dock
 
@@ -4937,7 +5908,7 @@ List of `integer` column numbers
 {
   "terminal": {
     "env": {
-      "ORION_STUDIO": "1",
+      "ZED": "1",
       "KEY": "value1:value2"
     }
   }
@@ -5180,6 +6151,8 @@ Disable with:
 }
 ```
 
+`detect_venv.on.conda_manager` selects the Conda manager: `"auto"` (default), `"conda"`, `"mamba"`, or `"micromamba"`.
+
 ### Terminal: Scroll Multiplier
 
 - Description: The multiplier for scrolling speed in the terminal when using mouse wheel or trackpad.
@@ -5299,7 +6272,7 @@ Example command to set the title: `echo -e "\e]2;New Title\007";`
   "terminal": {
     "working_directory": {
       "always": {
-        "directory": "~/orion-studio/projects/"
+        "directory": "~/zed/projects/"
       }
     }
   }
@@ -5343,7 +6316,11 @@ Example command to set the title: `echo -e "\e]2;New Title\007";`
 }
 ```
 
+<<<<<<< HEAD
 Use `"..."` to add regexes without repeating Orion Studio's defaults. In project settings, it extends the user or parent configuration value. Omit `"..."` to replace the inherited list. Set `[]` to clear it. Omitting this setting keeps the inherited list.
+=======
+Use `"..."` to add regexes without repeating Zed's defaults. In project settings, it extends the user or parent configuration value. Omit `"..."` to replace the inherited list. Set `[]` to clear it. Omitting this setting keeps the inherited list.
+>>>>>>> release/v1.17.2
 
 ```json [settings]
 {
@@ -5371,6 +6348,27 @@ Processing stops at the first regex that matches the terminal line, even if the 
 - Setting: `path_hyperlink_timeout_ms`
 - Default: `1`
 
+## Jupyter {#jupyter}
+
+> **Note:** The REPL and its Jupyter kernel integration are experimental.
+
+- Description: Enable the [REPL](../repl.md), which runs code through Jupyter kernels, and choose preferred kernels.
+- Setting: `jupyter`
+- Default:
+
+```json [settings]
+{
+  "jupyter": {
+    "enabled": true,
+    "kernel_selections": {}
+  }
+}
+```
+
+Set `enabled` to `false` to disable the REPL commands.
+Map language code-fence names, such as `python`, to installed kernel names in `kernel_selections`.
+Kernels you pick in the UI and matching Python environments take precedence over these preferences, as described in [Changing Kernels](../repl.md#changing-kernels).
+
 ## REPL
 
 - Description: Repl settings.
@@ -5385,16 +6383,57 @@ Processing stops at the first regex that matches the terminal line, even if the 
     "max_columns": 128,
     // Maximum number of lines to keep in REPL's scrollback buffer.
     // Clamped with [4, 256] range.
-    "max_lines": 32
+    "max_lines": 32,
+    "output_max_height_lines": 0
   }
 }
 ```
 
+**Options**
+
+- `output_max_height_lines`: Maximum visible output lines before scrolling, or `0` for no height limit.
+
+Image output width follows `max_columns`.
+
+## Text Rendering Mode {#text-rendering-mode}
+
+- Description: Antialiasing mode used for text rendering.
+- Setting: `text_rendering_mode`
+- Default: `"platform_default"`
+
+**Options**
+
+`"platform_default"`, `"subpixel"`, or `"grayscale"`.
+
+Subpixel rendering is used only in opaque windows.
+It is not available on macOS, and on Linux it requires a GPU that supports dual-source blending.
+Where subpixel rendering is unavailable, Zed renders text in grayscale.
+
+## Use Display P3 {#use-display-p3}
+
+- Description: Use the Display P3 color space for newly opened windows on macOS.
+- Setting: `use_display_p3`
+- Default: `false`
+
+**Options**
+
+`boolean` values
+
 ## Theme
 
-- Description: The theme setting can be specified in two forms - either as the name of a theme or as an object containing the `mode`, `dark`, and `light` themes for the Orion Studio UI.
+- Description: The theme setting can be specified in two forms - either as the name of a theme or as an object containing the `mode`, `dark`, and `light` themes for the Zed UI.
 - Setting: `theme`
-- Default: `One Dark`
+- Default:
+
+```json [settings]
+{
+  "theme": {
+    "mode": "system",
+    "light": "One Light",
+    "dark": "One Dark"
+  }
+}
+```
 
 ### Theme Object
 
@@ -5458,7 +6497,7 @@ Processing stops at the first regex that matches the terminal line, even if the 
 
 ### Dark
 
-- Description: The name of the dark Orion Studio theme to use for the UI.
+- Description: The name of the dark Zed theme to use for the UI.
 - Setting: `dark`
 - Default: `One Dark`
 
@@ -5468,7 +6507,7 @@ Run the {#action theme_selector::Toggle} action in the command palette to see a 
 
 ### Light
 
-- Description: The name of the light Orion Studio theme to use for the UI.
+- Description: The name of the light Zed theme to use for the UI.
 - Setting: `light`
 - Default: `One Light`
 
@@ -5485,6 +6524,7 @@ Run the {#action theme_selector::Toggle} action in the command palette to see a 
 ```json [settings]
 {
   "title_bar": {
+    "show": "always",
     "show_branch_status_icon": false,
     "show_branch_name": true,
     "show_worktree_name": true,
@@ -5502,6 +6542,7 @@ Run the {#action theme_selector::Toggle} action in the command palette to see a 
 
 **Options**
 
+- `show`: When to show the title bar: `"always"` (default), `"never"`, or `"hide_in_full_screen"`.
 - `show_branch_status_icon`: Whether to show git status indicators on the branch icon in the titlebar
 - `show_branch_name`: Whether to show the branch name button in the titlebar
 - `show_worktree_name`: Whether to show the worktree name button in the titlebar
@@ -5512,7 +6553,55 @@ Run the {#action theme_selector::Toggle} action in the command palette to see a 
 - `show_sign_in`: Whether to show the sign in button in the titlebar
 - `show_menus`: Whether to show the menus in the titlebar
 - `open_menus_on_hover`: Whether to open title-bar menus on hover. Once a menu is open, hovering always switches between menus.
+<<<<<<< HEAD
 - `button_layout`: The layout of window control buttons in the title bar (Linux only). Can be set to `"platform_default"` to follow the system setting, `"standard"` to use Orion Studio's built-in layout, or a custom format like `"close:minimize,maximize"`
+=======
+- `button_layout`: The layout of window control buttons in the title bar (Linux only). Can be set to `"platform_default"` to follow the system setting, `"standard"` to use Zed's built-in layout, or a custom format like `"close:minimize,maximize"`
+
+## Window Title Format
+
+- Description: Template for the window title. Use `${separator}` to insert a
+  separator that is omitted when adjacent variables are empty. The collaboration
+  indicator, when present, is appended after the rendered template. If the
+  template renders to nothing (for example `${branch}` outside a Git
+  repository), the default template is used instead.
+- Setting: `window_title_format`
+- Default: `"${projectName}${separator}${fileName}"`
+
+Available variables:
+
+| Variable       | Description                                           |
+| -------------- | ----------------------------------------------------- |
+| `projectName`  | Name of the current project                           |
+| `fileName`     | Name of the active file (e.g. `main.rs`)              |
+| `filePath`     | Absolute path of the active file                      |
+| `relativePath` | Path of the active file relative to its worktree root |
+| `fileStem`     | File name without extension (e.g. `main`)             |
+| `remoteName`   | Display name of the remote connection, if any         |
+| `remoteHost`   | Host of the remote connection, if any                 |
+| `appName`      | Zed release channel name (e.g. `Zed`, `Zed Nightly`)  |
+| `branch`       | Git branch checked out in the active repository       |
+| `separator`    | Separator string, omitted when neighbors are empty    |
+
+```json [settings]
+{
+  "window_title_format": "${projectName}${separator}${fileName}"
+}
+```
+
+## Window Title Separator
+
+- Description: The string substituted for `${separator}` in the window title
+  format. Include any surrounding whitespace in the value.
+- Setting: `window_title_separator`
+- Default: `" — "`
+
+```json [settings]
+{
+  "window_title_separator": " — "
+}
+```
+>>>>>>> release/v1.17.2
 
 ## Window Title Format
 
@@ -5560,13 +6649,13 @@ Available variables:
 
 ## Window Decorations
 
-- Description: Controls whether Orion Studio or the window manager or compositor draws window decorations.
+- Description: Controls whether Zed or the window manager or compositor draws window decorations.
 - Setting: `window_decorations`
 - Default: `"client"`
 
 **Options**
 
-1. To have Orion Studio draw its own window decorations, use `"client"`:
+1. To have Zed draw its own window decorations, use `"client"`:
 
 ```json [settings]
 {
@@ -5582,7 +6671,7 @@ Available variables:
 }
 ```
 
-> Note: This setting only affects Linux. GNOME Wayland does not support server-side decorations. Changes only apply to newly created windows. Restart Orion Studio to apply the setting to all windows.
+> Note: This setting only affects Linux. GNOME Wayland does not support server-side decorations. Changes only apply to newly created windows. Restart Zed to apply the setting to all windows.
 
 ## Vim
 
@@ -5590,6 +6679,42 @@ Available variables:
 - Setting: `vim_mode`
 - Default: `false`
 
+<<<<<<< HEAD
+=======
+### Vim Settings {#vim-settings}
+
+- Description: Configure Vim behavior separately from the `vim_mode` switch.
+- Setting: `vim`
+- Default:
+
+```json [settings]
+{
+  "vim": {
+    "default_mode": "normal",
+    "toggle_relative_line_numbers": false,
+    "use_system_clipboard": "always",
+    "use_smartcase_find": false,
+    "use_regex_search": true,
+    "gdefault": false,
+    "highlight_on_yank_duration": 200,
+    "custom_digraphs": {},
+    "show_edit_predictions_in_normal_mode": false,
+    "cursor_shape": {
+      "normal": "block",
+      "replace": "underline",
+      "visual": "block",
+      "insert": "inherit"
+    }
+  }
+}
+```
+
+`default_mode` accepts `"normal"` or `"insert"`.
+`show_edit_predictions_in_normal_mode` enables predictions in normal mode in addition to insert and replace modes.
+Each `cursor_shape` accepts `"block"`, `"bar"`, `"underline"`, or `"hollow"`; insert mode also accepts `"inherit"` to use the editor's `cursor_shape`.
+See [Changing Vim Mode Settings](../vim.md#changing-vim-mode-settings) for a more comprehensive overview.
+
+>>>>>>> release/v1.17.2
 ## Which-key Menu
 
 - Description: Show matching bindings while a multi-stroke binding is pending.
@@ -5608,7 +6733,11 @@ Available variables:
 **Options**
 
 - `enabled`: Whether to show the which-key menu. When enabled, the pending keystrokes indicator remains visible, but its binding preview popover is disabled.
+<<<<<<< HEAD
 - `delay_ms`: How long Orion Studio waits before showing the menu, in milliseconds.
+=======
+- `delay_ms`: How long Zed waits before showing the menu, in milliseconds.
+>>>>>>> release/v1.17.2
 
 ## When Closing With No Tabs
 
@@ -5673,6 +6802,11 @@ Available variables:
       "show": "always"
     },
     "sort_mode": "directories_first",
+    "sort_order": "default",
+    "hide_gitignore": false,
+    "title_tooltip_delay": "default",
+    "diagnostic_badges": false,
+    "git_status_indicator": false,
     "hide_root": false,
     "hide_hidden": false,
     "starts_open": true,
@@ -5684,6 +6818,17 @@ Available variables:
   }
 }
 ```
+
+### Visibility and Indicators {#project-panel-visibility-and-indicators}
+
+These settings belong inside the `project_panel` object.
+
+| Setting                | Default     | Description                                                                                                          |
+| ---------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------- |
+| `hide_gitignore`       | `false`     | Hide Git-ignored entries.                                                                                            |
+| `title_tooltip_delay`  | `"default"` | Title tooltip delay: `"default"` for 1500 ms, `"disabled"`, or `{"custom": 500}` for a custom delay in milliseconds. |
+| `diagnostic_badges`    | `false`     | Show error and warning count badges next to file names.                                                              |
+| `git_status_indicator` | `false`     | Show Git status indicators next to file names.                                                                       |
 
 ### Dock
 
@@ -6019,6 +7164,16 @@ Available variables:
 }
 ```
 
+5. Files are grouped by their last extension (case-insensitive) in ascending order, with extensionless files, including dotfiles such as `.gitignore`, first. Dotfiles with a further suffix, such as `.config.json`, keep that extension. Files with the same extension are sorted by name using natural sort, and directories are placed according to `sort_mode`.
+
+```json [settings]
+{
+  "project_panel": {
+    "sort_order": "extension"
+  }
+}
+```
+
 ### Auto Open
 
 - Description: Control whether files are opened automatically after different creation flows in the project panel.
@@ -6047,6 +7202,50 @@ Available variables:
 
 Visit [AI Quick Start](../ai/quick-start.md) under the AI section to learn more about AI setup.
 
+<<<<<<< HEAD
+=======
+These settings belong inside the `agent` object.
+See [Agent Panel](#agent-panel) for width, flexible sizing, and Threads Sidebar settings.
+
+| Setting                                | Default                                         | Description                                                                                                       |
+| -------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `enabled`                              | `true`                                          | Enable the Agent Panel, unless `disable_ai` is enabled.                                                           |
+| `button`                               | `true`                                          | Show the Agent Panel button in the status bar.                                                                    |
+| `dock`                                 | `"left"`                                        | Dock on the `"left"`, `"right"`, or `"bottom"`.                                                                   |
+| `default_height`                       | `320`                                           | Default height in pixels when bottom-docked.                                                                      |
+| `max_idle_retained_threads`            | `5`                                             | Maximum eligible idle, reloadable threads retained in memory; `0` unloads every eligible idle thread.             |
+| `limit_content_width`                  | `true`                                          | Constrain and center panel content using `max_content_width`.                                                     |
+| `max_content_width`                    | `850`                                           | Content-width limit in pixels when `limit_content_width` is enabled.                                              |
+| `default_model.provider`               | `"zed.dev"`                                     | Provider of the default model for new threads.                                                                    |
+| `default_model.model`                  | `"claude-sonnet-4"`                             | Default model for new threads.                                                                                    |
+| `default_model.enable_thinking`        | `false`                                         | Enable thinking for the default model.                                                                            |
+| `model_parameters`                     | `[]`                                            | Temperature overrides with optional provider/model filters; the last matching entry wins.                         |
+| `tool_permissions.default`             | `"confirm"`                                     | Fallback tool permission: `"allow"`, `"deny"`, or `"confirm"`.                                                    |
+| `tool_permissions.tools`               | `{}`                                            | Per-tool permissions and input-matching rules.                                                                    |
+| `default_profile`                      | `"write"`                                       | Default Zed Agent profile.                                                                                        |
+| `profiles`                             | Built-in `write`, `ask`, and `minimal` profiles | Named profiles controlling models and available tools.                                                            |
+| `single_file_review`                   | `false`                                         | Show edit-review controls in individual files as well as the review multibuffer.                                  |
+| `auto_compact.enabled`                 | `true`                                          | Summarize earlier messages automatically at the configured context threshold.                                     |
+| `auto_compact.threshold`               | `"90%"`                                         | Percentage of context capacity, positive tokens-used count, or negative tokens-remaining count.                   |
+| `enable_feedback`                      | `true`                                          | Show feedback controls where supported and permitted by organization policy.                                      |
+| `inline_assistant_use_streaming_tools` | `true`                                          | Use streaming tools for inline assists when supported by the selected model.                                      |
+| `commit_message_include_project_rules` | `true`                                          | Include project instruction files when generating Git commit messages.                                            |
+| `notify_when_agent_waiting`            | `"primary_screen"`                              | Notification display: `"primary_screen"`, `"all_screens"`, or `"never"`.                                          |
+| `play_sound_when_agent_done`           | `"never"`                                       | Completion and input-required sounds: `"never"`, `"when_hidden"`, or `"always"`.                                  |
+| `expand_edit_card`                     | `true`                                          | Expand new edit cards to show diffs.                                                                              |
+| `expand_terminal_card`                 | `true`                                          | Expand new terminal cards to show output.                                                                         |
+| `terminal_init_command`                | `""`                                            | Command run when creating or recreating a Terminal Thread shell, or an empty string to disable.                   |
+| `terminal_output_limit_bytes`          | `16384`                                         | Maximum bytes of terminal tool command output sent to the agent; `head_lines` or `tail_lines` bypasses the limit. |
+| `thinking_display`                     | `"auto"`                                        | Thinking-block presentation: `"auto"`, `"preview"`, `"always_expanded"`, or `"always_collapsed"`.                 |
+| `cancel_generation_on_terminal_stop`   | `true`                                          | Cancel generation when clicking the terminal tool's Stop button.                                                  |
+| `use_modifier_to_send`                 | `false`                                         | Require the platform's primary modifier with Enter to send messages.                                              |
+| `message_editor_min_lines`             | `4`                                             | Minimum message-editor height in lines.                                                                           |
+| `show_turn_stats`                      | `false`                                         | Show generation time and completed-turn duration.                                                                 |
+| `show_merge_conflict_indicator`        | `true`                                          | Show the status-bar merge-conflict indicator for agent-assisted resolution.                                       |
+
+Several of these settings have their own documentation with complete examples: [Model Temperature](../ai/agent-settings.md#model-temperature), [Automatic Compaction](../ai/agent-settings.md#automatic-compaction), [Agent Profiles](../ai/agent-profiles.md#settings), [Tool Permissions](../ai/tool-permissions.md#configuration), [Notifications](../ai/agent-panel.md#get-notified), and [Terminal Thread Initialization](../ai/terminal-threads.md#terminal-thread-init-command).
+
+>>>>>>> release/v1.17.2
 ### Prevent Idle Sleep
 
 - Description: Whether to keep the system from idle-sleeping while an agent thread is running. See [Keeping the System Awake](../ai/agent-panel.md#prevent-idle-sleep).
@@ -6057,6 +7256,81 @@ Visit [AI Quick Start](../ai/quick-start.md) under the AI section to learn more 
 
 `boolean` values
 
+<<<<<<< HEAD
+=======
+### Subagent Model {#agent-subagent-model}
+
+- Description: The model, reasoning, and speed settings for new Zed Agent subagents. This setting does not configure external agents. See [Subagent Models](../ai/agent-settings.md#subagent-models).
+- Setting: `agent.subagent_model`
+
+## Context Servers {#context-servers}
+
+- Description: Model Context Protocol (MCP) servers available to the agent, keyed by server ID.
+- Setting: `context_servers`
+- Default: `{}`
+
+Adding a server from **Settings → AI → MCP Servers** writes an entry here.
+Local servers use `command`, `args`, and `env`; remote servers use `url` and optional `headers`:
+
+```json [settings]
+{
+  "context_servers": {
+    "local-mcp-server": {
+      "command": "some-command",
+      "args": ["arg-1", "arg-2"],
+      "env": {}
+    },
+    "remote-mcp-server": {
+      "url": "https://example.com/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+For servers installed from extensions, the configuration form Zed shows after installation stores the extension's options in the entry's `settings` object.
+Any server can be turned off with `"enabled": false`.
+The [MCP documentation](../ai/mcp.md#as-custom-servers) covers authentication and other options.
+
+## Context Server Timeout {#context-server-timeout}
+
+- Description: Default timeout for MCP requests, including tool calls, in seconds.
+- Setting: `context_server_timeout`
+- Default: `60`
+
+Stdio and HTTP servers can override this with their own `timeout`.
+Timeouts are capped at `600` seconds.
+
+## Agent Servers {#agent-servers}
+
+- Description: [External agents](../ai/external-agents.md) available in the Agent Panel, keyed by agent ID.
+- Setting: `agent_servers`
+- Default: `{}`
+
+Adding a custom agent from the **External Agents** page in Agent Settings writes an entry here.
+A custom agent runs a command that speaks the Agent Client Protocol (ACP):
+
+```json [settings]
+{
+  "agent_servers": {
+    "my-agent": {
+      "type": "custom",
+      "command": "node",
+      "args": ["~/projects/agent/index.js", "--acp"],
+      "env": {}
+    }
+  }
+}
+```
+
+Agents installed from the ACP Registry use `"type": "registry"` and accept only `env` overrides in place of `command` and `args`.
+Both types also accept:
+
+- `default_mode`: Mode that new threads start in, for agents that support modes.
+- `default_config_options`: Default values for the agent's session options, keyed by option ID.
+- `favorite_config_option_values`: Favorited values for the agent's session options, keyed by option ID.
+
+>>>>>>> release/v1.17.2
 ## Collaboration Panel
 
 - Description: Customizations for the collaboration panel.
@@ -6079,6 +7353,37 @@ Visit [AI Quick Start](../ai/quick-start.md) under the AI section to learn more 
 - `dock`: Where to dock the collaboration panel. Can be `left` or `right`
 - `default_width`: Default width of the collaboration panel
 
+## Debuggers {#debuggers}
+
+- Description: Preferred debug adapters for automatically generated debug scenarios.
+- Setting: `debuggers`
+- Default: `[]`
+
+Use a list of adapter names, usually within `languages.<Language>`.
+Zed uses the first listed adapter.
+With an empty list, Zed falls back to the language's preferred adapter.
+See [Automatic Scenario Creation](../debugger.md#automatic-scenario-creation).
+
+## Debug Adapter Configuration {#debug-adapter-configuration}
+
+- Description: Override debug-adapter launch commands, arguments, and environment variables by adapter name.
+- Setting: `dap`
+- Default:
+
+```json [settings]
+{
+  "dap": {
+    "CodeLLDB": {
+      "env": {
+        "RUST_LOG": "info"
+      }
+    }
+  }
+}
+```
+
+Each adapter accepts optional `binary`, `args`, and `env` fields to customize how Zed launches it, as described in [Customizing Debug Adapters](../debugger.md#customizing-debug-adapters).
+
 ## Debugger
 
 - Description: Configuration for debugger panel and settings
@@ -6090,13 +7395,22 @@ Visit [AI Quick Start](../ai/quick-start.md) under the AI section to learn more 
   "debugger": {
     "stepping_granularity": "line",
     "save_breakpoints": true,
+    "timeout": 2000,
+    "log_dap_communications": true,
+    "format_dap_log_messages": true,
     "dock": "bottom",
     "button": true
   }
 }
 ```
 
-See the [debugger page](../debugger.md) for more information about debugging support within Orion Studio.
+**Options**
+
+- `timeout`: Timeout for establishing a TCP connection to a debug adapter, in milliseconds.
+- `log_dap_communications`: Whether to log messages between Zed and active debug adapters.
+- `format_dap_log_messages`: Whether to format messages in the debug-adapter log.
+
+See the [debugger page](../debugger.md) for more information about debugging support within Zed.
 
 ## Git Panel
 
@@ -6125,7 +7439,12 @@ See the [debugger page](../debugger.md) for more information about debugging sup
     "show_count_badge": false,
     "diff_stats": true,
     "commit_title_max_length": 0,
+<<<<<<< HEAD
     "entry_primary_click_action": "project_diff"
+=======
+    "entry_primary_click_action": "project_diff",
+    "commit_editor": "expanded"
+>>>>>>> release/v1.17.2
   }
 }
 ```
@@ -6157,14 +7476,14 @@ See the [debugger page](../debugger.md) for more information about debugging sup
 - Setting: `git.worktree_directory`
 - Default: `"../worktrees"`
 
-When the resolved directory falls outside the project root, the project's directory name is automatically appended so that sibling repos don't collide. For example, with the default `"../worktrees"` and a project at `~/code/orion-studio`, worktrees are created under `~/code/worktrees/orion-studio/`.
+When the resolved directory falls outside the project root, the project's directory name is automatically appended so that sibling repos don't collide. For example, with the default `"../worktrees"` and a project at `~/code/zed`, worktrees are created under `~/code/worktrees/zed/`.
 
 When the resolved directory is inside the project root, no extra component is added (it's already project-scoped).
 
 **Examples**:
 
 - `"../worktrees"` — `~/code/worktrees/<project>/` (default)
-- `".git/orion-worktrees"` — `<project>/.git/orion-worktrees/`
+- `".git/zed-worktrees"` — `<project>/.git/zed-worktrees/`
 - `"my-worktrees"` — `<project>/my-worktrees/`
 
 Trailing slashes are ignored.
@@ -6229,10 +7548,19 @@ You can define these in user or project settings; project settings are merged on
     "scrollbar": {
       "show": null
     },
+<<<<<<< HEAD
     "multi_buffer_hide_symbols": false
+=======
+    "multi_buffer_hide_symbols": false,
+    "expand_outlines_with_depth": 100
+>>>>>>> release/v1.17.2
   }
 }
 ```
+
+**Options**
+
+- `expand_outlines_with_depth`: Collapse outline items with children at this depth or deeper; `0` collapses all of them.
 
 ## Calls
 
@@ -6288,6 +7616,7 @@ Float values between `0.0` and `0.9`, where:
 
 - Description: The name of the font to use for text in the UI.
 - Setting: `ui_font_family`
+<<<<<<< HEAD
 - Default: `.Orion StudioSans`. This currently aliases to [IBM Plex](https://www.ibm.com/plex/).
   The `.Orion StudioSans` value is a retained settings token for theme and configuration
   compatibility; it is not an Orion Studio product label.
@@ -6295,6 +7624,13 @@ Float values between `0.0` and `0.9`, where:
 **Options**
 
 The name of any font family installed on the system, `".Orion StudioSans"` to use the Orion Studio-provided default, or `".SystemUIFont"` to use the system's default UI font (on macOS and Windows).
+=======
+- Default: `.ZedSans`. This currently aliases to [IBM Plex](https://www.ibm.com/plex/).
+
+**Options**
+
+The name of any font family installed on the system, `".ZedSans"` to use the Zed-provided default, or `".SystemUIFont"` to use the system's default UI font (on macOS and Windows).
+>>>>>>> release/v1.17.2
 
 ## UI Font Features
 
@@ -6314,7 +7650,7 @@ The name of any font family installed on the system, `".Orion StudioSans"` to us
 
 **Options**
 
-Orion Studio supports all OpenType features that can be enabled or disabled for a given UI font, as well as setting values for font features.
+Zed supports all OpenType features that can be enabled or disabled for a given UI font, as well as setting values for font features.
 
 For example, to disable font ligatures, add the following to your settings:
 
@@ -6380,7 +7716,7 @@ For example, to use `Nerd Font` as a fallback, add the following to your setting
 - Default: `{}`
 
 In your `settings.json` file, add the `profiles` object.
-Each key within this object is the name of a settings profile. Each profile has an optional `base` field (`"user"` or `"default"`) and a `settings` object containing any of Orion Studio's settings.
+Each key within this object is the name of a settings profile. Each profile has an optional `base` field (`"user"` or `"default"`) and a `settings` object containing any of Zed's settings.
 
 Example:
 
@@ -6419,10 +7755,38 @@ Example:
 
 To preview and enable a settings profile, open the command palette via {#kb command_palette::Toggle} and search for {#action settings_profile_selector::Toggle}.
 
+## Platform and Release-Channel Overrides {#platform-and-release-channel-overrides}
+
+Apply settings only on a specific operating system or release channel by nesting them under these keys in your user settings:
+
+- `stable` or `preview`: applies only to that release channel.
+- `linux`, `macos`, or `windows`: applies only to that operating system.
+
+When the same setting is set in several places, Zed applies them in this order, with later layers taking precedence:
+
+1. Top-level user settings
+2. The block for the current release channel
+3. The block for the current operating system
+
+For example, this uses One Light on Preview and disables middle-click paste on Linux:
+
+```json [settings]
+{
+  "preview": {
+    "theme": "One Light"
+  },
+  "linux": {
+    "middle_click_paste": false
+  }
+}
+```
+
+The [Per-Release Channel Overrides](../configuring-zed.md#per-release-channel-overrides) section has a longer example.
+
 ## An example configuration:
 
 ```json [settings]
-// ~/.config/orion-studio/settings.json
+// ~/.config/zed/settings.json
 {
   "theme": "cave-light",
   "tab_size": 2,

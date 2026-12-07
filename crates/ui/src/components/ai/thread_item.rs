@@ -11,6 +11,7 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 pub enum AgentThreadStatus {
     #[default]
     Completed,
+    Unconfirmed,
     Running,
     WaitingForConfirmation,
     Error,
@@ -58,7 +59,6 @@ pub struct ThreadItem {
     project_paths: Option<Arc<[PathBuf]>>,
     project_name: Option<SharedString>,
     worktrees: Vec<ThreadItemWorktreeInfo>,
-    is_remote: bool,
     archived: bool,
     on_click: Option<Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>>,
     on_hover: Box<dyn Fn(&bool, &mut Window, &mut App) + 'static>,
@@ -93,7 +93,6 @@ impl ThreadItem {
             project_paths: None,
             project_name: None,
             worktrees: Vec::new(),
-            is_remote: false,
             archived: false,
             on_click: None,
             on_hover: Box::new(|_, _, _| {}),
@@ -196,11 +195,6 @@ impl ThreadItem {
 
     pub fn worktrees(mut self, worktrees: Vec<ThreadItemWorktreeInfo>) -> Self {
         self.worktrees = worktrees;
-        self
-    }
-
-    pub fn is_remote(mut self, is_remote: bool) -> Self {
-        self.is_remote = is_remote;
         self
     }
 
@@ -321,6 +315,12 @@ impl RenderOnce for ThreadItem {
                 Icon::new(IconName::Warning)
                     .size(IconSize::XSmall)
                     .color(Color::Warning),
+            )
+        } else if self.status == AgentThreadStatus::Unconfirmed {
+            Some(
+                Icon::new(IconName::Info)
+                    .size(IconSize::Small)
+                    .color(Color::Muted),
             )
         } else if self.notified {
             Some(
@@ -980,9 +980,74 @@ impl Component for ThreadItem {
             ),
         ];
 
-        example_group(thread_item_examples)
-            .vertical()
-            .into_any_element()
+        example_group(thread_item_examples).into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{Background, Modifiers, TestAppContext, VisualTestContext, point};
+
+    #[gpui::test]
+    fn test_thread_action_padding_preserves_row_background(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let settings_store = settings::SettingsStore::test(cx);
+            cx.set_global(settings_store);
+            theme_settings::init(theme::LoadThemes::JustBase, cx);
+        });
+        let (view, cx) = cx.add_window_view(|_, _| ThreadItemTestView { clicks: 0 });
+        let action_bounds = cx.debug_bounds("ACTION_SLOT").expect("action bounds");
+        let position = point(action_bounds.left() + px(2.), action_bounds.center().y);
+        cx.simulate_mouse_move(position, None, Modifiers::default());
+        let before = painted_backgrounds(cx);
+        cx.simulate_mouse_down(position, MouseButton::Left, Modifiers::default());
+        assert_eq!(painted_backgrounds(cx), before);
+        cx.simulate_mouse_up(position, MouseButton::Left, Modifiers::default());
+        assert_eq!(view.read_with(cx, |view, _| view.clicks), 0);
+
+        let position = point(px(25.), action_bounds.center().y);
+        cx.simulate_mouse_move(position, None, Modifiers::default());
+        cx.simulate_mouse_down(position, MouseButton::Left, Modifiers::default());
+        let active = cx.update(|_, cx| Background::from(cx.theme().colors().ghost_element_active));
+        assert_eq!(painted_backgrounds(cx).first(), Some(&active));
+        cx.simulate_mouse_up(position, MouseButton::Left, Modifiers::default());
+        assert_eq!(view.read_with(cx, |view, _| view.clicks), 1);
+    }
+
+    struct ThreadItemTestView {
+        clicks: usize,
+    }
+
+    impl Render for ThreadItemTestView {
+        fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().p(px(20.)).child(
+                div().w(px(400.)).child(
+                    ThreadItem::new("thread", "Thread")
+                        .hovered(true)
+                        .action_slot(
+                            div()
+                                .debug_selector(|| "ACTION_SLOT".to_owned())
+                                .pl(px(16.))
+                                .child(
+                                    IconButton::new("action", IconName::Archive)
+                                        .on_click(|_, _, _| {}),
+                                ),
+                        )
+                        .on_click(cx.listener(|view, _, _, _| view.clicks += 1)),
+                ),
+            )
+        }
+    }
+
+    fn painted_backgrounds(cx: &mut VisualTestContext) -> Vec<Background> {
+        cx.update(|window, _| {
+            window
+                .painted_quads()
+                .into_iter()
+                .map(|quad| quad.background)
+                .collect()
+        })
     }
 }
 

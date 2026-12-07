@@ -1,5 +1,9 @@
 use crate::canvas_fallback::classify_canvas_fallback;
+<<<<<<< HEAD
 use gpui::{FontId, FontRun, LineLayout, Pixels, Point, ShapedGlyph, ShapedRun};
+=======
+use gpui::{FontId, FontRun, LineLayout, Pixels, Point, ShapedGlyph, ShapedGlyphs, ShapedRun};
+>>>>>>> release/v1.17.2
 use smallvec::SmallVec;
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
@@ -108,6 +112,17 @@ struct Segment {
     length: usize,
 }
 
+<<<<<<< HEAD
+=======
+enum Run {
+    Intact(ShapedRun),
+    Edited {
+        glyphs: Vec<ShapedGlyph>,
+        segments: SmallVec<[Segment; 4]>,
+    },
+}
+
+>>>>>>> release/v1.17.2
 /// Ranges refer to the original flattened glyph stream and must be sorted,
 /// non-overlapping, nonempty, and in bounds.
 pub(crate) fn apply_replacements(layout: &mut LineLayout, replacements: Vec<Replacement>) {
@@ -119,6 +134,7 @@ pub(crate) fn apply_replacements(layout: &mut LineLayout, replacements: Vec<Repl
     let mut original_index = 0;
     let mut consumed_end = 0;
     let mut shift = Pixels::ZERO;
+<<<<<<< HEAD
     let mut segments_by_run: SmallVec<[SmallVec<[Segment; 4]>; 4]> = SmallVec::new();
     let mut spare_buffers: SmallVec<[Vec<ShapedGlyph>; 4]> = SmallVec::new();
     let mut final_run_count = 0;
@@ -126,6 +142,37 @@ pub(crate) fn apply_replacements(layout: &mut LineLayout, replacements: Vec<Repl
     layout.runs.retain_mut(|run| {
         let mut segments: SmallVec<[Segment; 4]> = SmallVec::new();
         run.glyphs.retain_mut(|glyph| {
+=======
+    let mut runs: SmallVec<[Run; 4]> = SmallVec::new();
+    let mut spare_buffers: SmallVec<[Vec<ShapedGlyph>; 4]> = SmallVec::new();
+    let mut final_run_count = 0;
+
+    for mut run in layout.runs.drain(..) {
+        if run.glyphs.is_empty() {
+            spare_buffers.push(run.glyphs.into_vec());
+            continue;
+        }
+
+        let run_end = original_index + run.glyphs.len();
+        if original_index >= consumed_end
+            && replacements
+                .peek()
+                .is_none_or(|replacement| replacement.glyph_range.start >= run_end)
+        {
+            original_index = run_end;
+            if shift != Pixels::ZERO {
+                run.glyphs.translate(0, shift);
+            }
+            final_run_count += 1;
+            runs.push(Run::Intact(run));
+            continue;
+        }
+
+        let ShapedRun { font_id, glyphs } = run;
+        let mut glyphs = glyphs.into_vec();
+        let mut segments: SmallVec<[Segment; 4]> = SmallVec::new();
+        glyphs.retain_mut(|glyph| {
+>>>>>>> release/v1.17.2
             let index = original_index;
             original_index += 1;
             if index < consumed_end {
@@ -142,7 +189,11 @@ pub(crate) fn apply_replacements(layout: &mut LineLayout, replacements: Vec<Repl
                 replacement.font_id
             } else {
                 glyph.position.x += shift;
+<<<<<<< HEAD
                 run.font_id
+=======
+                font_id
+>>>>>>> release/v1.17.2
             };
 
             if let Some(segment) = segments.last_mut().filter(|last| last.font_id == font_id) {
@@ -154,6 +205,7 @@ pub(crate) fn apply_replacements(layout: &mut LineLayout, replacements: Vec<Repl
         });
 
         if segments.is_empty() {
+<<<<<<< HEAD
             spare_buffers.push(std::mem::take(&mut run.glyphs));
             false
         } else {
@@ -198,6 +250,44 @@ pub(crate) fn apply_replacements(layout: &mut LineLayout, replacements: Vec<Repl
         }
         destination_end = destination_start;
     }
+=======
+            spare_buffers.push(glyphs);
+        } else {
+            final_run_count += segments.len();
+            runs.push(Run::Edited { glyphs, segments });
+        }
+    }
+    layout.width += shift;
+
+    layout.runs.reserve(final_run_count);
+    // Drain suffixes first so each original run's prefix keeps its allocation.
+    for run in runs.into_iter().rev() {
+        let (mut glyphs, segments) = match run {
+            Run::Intact(run) => {
+                layout.runs.push(run);
+                continue;
+            }
+            Run::Edited { glyphs, segments } => (glyphs, segments),
+        };
+        let Some((prefix, suffixes)) = segments.split_first() else {
+            continue;
+        };
+        for &Segment { font_id, length } in suffixes.iter().rev() {
+            let start = glyphs.len() - length;
+            let mut suffix = spare_buffers.pop().unwrap_or_default();
+            suffix.extend(glyphs.drain(start..));
+            layout.runs.push(ShapedRun {
+                font_id,
+                glyphs: ShapedGlyphs::from_vec(suffix),
+            });
+        }
+        layout.runs.push(ShapedRun {
+            font_id: prefix.font_id,
+            glyphs: ShapedGlyphs::from_vec(glyphs),
+        });
+    }
+    layout.runs.reverse();
+>>>>>>> release/v1.17.2
 }
 
 #[cfg(test)]
@@ -220,6 +310,7 @@ mod tests {
         let text = "中a文 ";
         let mut layout = layout(&[2, 0, 2]);
         layout.width = px(50.0);
+<<<<<<< HEAD
         layout.runs[0].glyphs = vec![
             source_glyph(0, 0.0, 0, false),
             source_glyph(3, 10.0, 1, false),
@@ -228,6 +319,16 @@ mod tests {
             source_glyph(4, 25.0, 0, false),
             source_glyph(7, 40.0, 3, false),
         ];
+=======
+        layout.runs[0].glyphs = ShapedGlyphs::from_vec(vec![
+            source_glyph(0, 0.0, 0, false),
+            source_glyph(3, 10.0, 1, false),
+        ]);
+        layout.runs[2].glyphs = ShapedGlyphs::from_vec(vec![
+            source_glyph(4, 25.0, 0, false),
+            source_glyph(7, 40.0, 3, false),
+        ]);
+>>>>>>> release/v1.17.2
         let candidates = collect_candidates(
             text,
             &[FontRun {
@@ -264,8 +365,13 @@ mod tests {
     fn candidates_keep_graphemes_across_same_font_boundaries() -> Result<()> {
         let text = "か\u{3099}";
         let mut layout = layout(&[1, 1]);
+<<<<<<< HEAD
         layout.runs[0].glyphs = vec![source_glyph(0, 0.0, 0, false)];
         layout.runs[1].glyphs = vec![source_glyph(3, 10.0, 0, false)];
+=======
+        layout.runs[0].glyphs = ShapedGlyphs::from_vec(vec![source_glyph(0, 0.0, 0, false)]);
+        layout.runs[1].glyphs = ShapedGlyphs::from_vec(vec![source_glyph(3, 10.0, 0, false)]);
+>>>>>>> release/v1.17.2
         let mut font_runs = [
             FontRun {
                 len: 3,
@@ -296,11 +402,19 @@ mod tests {
     fn candidates_handle_nonmonotonic_and_disjoint_source_indices() -> Result<()> {
         let mut layout = layout(&[3]);
         layout.width = px(50.0);
+<<<<<<< HEAD
         layout.runs[0].glyphs = vec![
             source_glyph(3, 0.0, 0, false),
             source_glyph(0, 20.0, 0, false),
             source_glyph(3, 30.0, 0, false),
         ];
+=======
+        layout.runs[0].glyphs = ShapedGlyphs::from_vec(vec![
+            source_glyph(3, 0.0, 0, false),
+            source_glyph(0, 20.0, 0, false),
+            source_glyph(3, 30.0, 0, false),
+        ]);
+>>>>>>> release/v1.17.2
         let candidates = collect_candidates(
             "中文",
             &[FontRun {
@@ -336,7 +450,11 @@ mod tests {
             font_id: FontId(7),
         }];
         for (id, color) in [(0, false), (1, false), (0, true), (1, true)] {
+<<<<<<< HEAD
             layout.runs[0].glyphs = vec![source_glyph(0, 0.0, id, color)];
+=======
+            layout.runs[0].glyphs = ShapedGlyphs::from_vec(vec![source_glyph(0, 0.0, id, color)]);
+>>>>>>> release/v1.17.2
             let candidates = collect_candidates("😀", &font_runs, &layout);
             let candidate = candidates.first().context("missing candidate")?;
             assert!(candidate.color);
@@ -344,7 +462,11 @@ mod tests {
             assert_eq!(span.missing, id == 0);
             assert_eq!(span.native_color, color);
         }
+<<<<<<< HEAD
         layout.runs[0].glyphs.clear();
+=======
+        layout.runs[0].glyphs = ShapedGlyphs::default();
+>>>>>>> release/v1.17.2
         let candidates = collect_candidates("😀", &font_runs, &layout);
         assert!(
             candidates
@@ -439,7 +561,11 @@ mod tests {
             } else {
                 layout.runs.push(ShapedRun {
                     font_id,
+<<<<<<< HEAD
                     glyphs: vec![glyph],
+=======
+                    glyphs: ShapedGlyphs::from_vec(vec![glyph]),
+>>>>>>> release/v1.17.2
                 });
             }
         }
@@ -472,6 +598,16 @@ mod tests {
         assert_eq!(actual.len, expected.len);
     }
 
+<<<<<<< HEAD
+=======
+    fn glyph_allocation(glyphs: &mut ShapedGlyphs) -> (*const ShapedGlyph, usize) {
+        let buffer = std::mem::take(glyphs).into_vec();
+        let allocation = (buffer.as_ptr(), buffer.capacity());
+        *glyphs = ShapedGlyphs::from_vec(buffer);
+        allocation
+    }
+
+>>>>>>> release/v1.17.2
     #[test]
     fn no_replacements_preserves_even_empty_runs() {
         let mut actual = layout(&[0, 3, 0]);
@@ -490,6 +626,7 @@ mod tests {
     fn whole_run_reuses_both_allocations() {
         let mut actual = layout(&[8]);
         actual.runs.reserve(4);
+<<<<<<< HEAD
         actual.runs[0].glyphs.reserve(10);
         let runs = (actual.runs.as_ptr(), actual.runs.capacity());
         let glyphs = (
@@ -505,6 +642,16 @@ mod tests {
             ),
             glyphs
         );
+=======
+        let mut glyphs = std::mem::take(&mut actual.runs[0].glyphs).into_vec();
+        glyphs.reserve(10);
+        actual.runs[0].glyphs = ShapedGlyphs::from_vec(glyphs);
+        let runs = (actual.runs.as_ptr(), actual.runs.capacity());
+        let glyphs = glyph_allocation(&mut actual.runs[0].glyphs);
+        apply_replacements(&mut actual, vec![replacement(0..8, 9, -20.0)]);
+        assert_eq!((actual.runs.as_ptr(), actual.runs.capacity()), runs);
+        assert_eq!(glyph_allocation(&mut actual.runs[0].glyphs), glyphs);
+>>>>>>> release/v1.17.2
         assert_eq!(actual.runs[0].font_id, FontId(9));
         assert_eq!(actual.runs[0].glyphs.len(), 1);
     }
@@ -515,14 +662,19 @@ mod tests {
         actual.runs.reserve(8);
         let outer = (actual.runs.as_ptr(), actual.runs.capacity());
         let prefix = actual.runs[0].glyphs.as_ptr();
+<<<<<<< HEAD
         let emptied = (
             actual.runs[1].glyphs.as_ptr(),
             actual.runs[1].glyphs.capacity(),
         );
+=======
+        let emptied = glyph_allocation(&mut actual.runs[1].glyphs);
+>>>>>>> release/v1.17.2
         let unaffected = actual.runs[2].glyphs.as_ptr();
         apply_replacements(&mut actual, vec![replacement(2..8, 9, -3.0)]);
         assert_eq!((actual.runs.as_ptr(), actual.runs.capacity()), outer);
         assert_eq!(actual.runs[0].glyphs.as_ptr(), prefix);
+<<<<<<< HEAD
         assert_eq!(
             (
                 actual.runs[1].glyphs.as_ptr(),
@@ -530,6 +682,9 @@ mod tests {
             ),
             emptied
         );
+=======
+        assert_eq!(glyph_allocation(&mut actual.runs[1].glyphs), emptied);
+>>>>>>> release/v1.17.2
         assert_eq!(actual.runs[2].glyphs.as_ptr(), unaffected);
         let mut expected = layout(&[4, 4, 3]);
         reference(&mut expected, vec![replacement(2..8, 9, -3.0)]);
@@ -537,6 +692,31 @@ mod tests {
     }
 
     #[test]
+<<<<<<< HEAD
+=======
+    fn untouched_runs_keep_paint_order_and_allocations_between_replacements() {
+        let mut actual = layout(&[2, 1, 3, 1, 3]);
+        actual.runs[2].glyphs = ShapedGlyphs::from_vec(vec![glyph(5), glyph(3), glyph(4)]);
+        actual.runs[4].glyphs = ShapedGlyphs::from_vec(vec![glyph(9), glyph(8), glyph(7)]);
+        let mut expected = layout(&[2, 1, 3, 1, 3]);
+        expected.runs.clone_from(&actual.runs);
+        let untouched = [0, 2, 4];
+        let allocations = untouched.map(|index| actual.runs[index].glyphs.as_ptr());
+        let replacements = || vec![replacement(2..3, 9, 3.0), replacement(6..7, 9, -3.0)];
+
+        apply_replacements(&mut actual, replacements());
+        reference(&mut expected, replacements());
+
+        assert_equal(&actual, &expected);
+        assert_eq!(actual.runs.len(), 5);
+        assert_eq!(
+            untouched.map(|index| actual.runs[index].glyphs.as_ptr()),
+            allocations
+        );
+    }
+
+    #[test]
+>>>>>>> release/v1.17.2
     fn multiple_splits_and_shifts() {
         let mut actual = layout(&[7, 2, 3]);
         actual.runs.reserve(12);

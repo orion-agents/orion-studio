@@ -7,26 +7,34 @@ use workspace::Workspace;
 use zed_actions::feedback::{FileBugReport, OpenSupport, RequestFeature};
 
 actions!(
-    orion_studio,
+    zed,
     [
-        /// Opens the Orion Studio repository on GitHub.
-        #[action(deprecated_aliases = ["zed::OpenZedRepo"])]
-        OpenOrionStudioRepo,
+        /// Opens the Zed repository on GitHub.
+        OpenZedRepo,
         /// Copies installed extensions to the clipboard for bug reports.
         CopyInstalledExtensionsIntoClipboard
     ]
 );
 
+actions!(
+    orion_studio,
+    [
+        /// Opens the Orion Studio repository on GitHub.
+        #[action(deprecated_aliases = ["zed::OpenZedRepo"])]
+        OpenOrionStudioRepo,
+    ]
+);
+
 const ORION_STUDIO_REPO_URL: &str = "https://github.com/orion-agents/orion-studio";
 
-const REQUEST_FEATURE_URL: &str =
-    "https://github.com/orion-agents/orion-studio/discussions/new/choose";
-const SUPPORT_URL: &str = "https://github.com/orion-agents/orion-studio/issues/new/choose";
+const ZED_REPO_URL: &str = "https://github.com/zed-industries/zed";
+
+const REQUEST_FEATURE_URL: &str = "https://github.com/zed-industries/zed/discussions/new/choose";
 
 fn file_bug_report_url(specs: &SystemSpecs) -> String {
     format!(
         concat!(
-            "https://github.com/orion-agents/orion-studio/issues/new",
+            "https://github.com/zed-industries/zed/issues/new",
             "?",
             "template=10_bug_report.yml",
             "&",
@@ -36,12 +44,26 @@ fn file_bug_report_url(specs: &SystemSpecs) -> String {
     )
 }
 
+fn email_zed_url(specs: &SystemSpecs) -> String {
+    format!(
+        concat!("mailto:hi@zed.dev", "?", "body={}"),
+        email_body(specs)
+    )
+}
+
+fn email_body(specs: &SystemSpecs) -> String {
+    let body = format!("\n\nSystem Information:\n\n{}", specs);
+    urlencoding::encode(&body).to_string()
+}
+
+const SUPPORT_URL: &str = "https://github.com/orion-agents/orion-studio/issues/new/choose";
+
 pub fn init(cx: &mut App) {
     cx.observe_new(|workspace: &mut Workspace, _, _| {
         workspace
             .register_action(|_, _: &CopySystemSpecsIntoClipboard, window, cx| {
-                let specs =
-                    SystemSpecs::new(window, cx, telemetry::os_name(), telemetry::os_version());
+                let os_name = telemetry::os_name(cx);
+                let specs = SystemSpecs::new(window, cx, os_name, telemetry::os_version());
 
                 cx.spawn_in(window, async move |_, cx| {
                     let specs = specs.await.to_string();
@@ -76,8 +98,8 @@ pub fn init(cx: &mut App) {
                 cx.open_url(REQUEST_FEATURE_URL);
             })
             .register_action(move |_, _: &FileBugReport, window, cx| {
-                let specs =
-                    SystemSpecs::new(window, cx, telemetry::os_name(), telemetry::os_version());
+                let os_name = telemetry::os_name(cx);
+                let specs = SystemSpecs::new(window, cx, os_name, telemetry::os_version());
                 cx.spawn_in(window, async move |_, cx| {
                     let specs = specs.await;
                     cx.update(|_, cx| {
@@ -90,6 +112,9 @@ pub fn init(cx: &mut App) {
             .register_action(move |_, _: &OpenSupport, _, cx| cx.open_url(SUPPORT_URL))
             .register_action(move |_, _: &OpenOrionStudioRepo, _, cx| {
                 cx.open_url(ORION_STUDIO_REPO_URL);
+            })
+            .register_action(move |_, _: &OpenZedRepo, _, cx| {
+                cx.open_url(ZED_REPO_URL);
             });
     })
     .detach();

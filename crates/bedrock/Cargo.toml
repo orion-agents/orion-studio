@@ -18,12 +18,21 @@ schemars = ["dep:schemars"]
 
 [dependencies]
 anyhow.workspace = true
+<<<<<<< HEAD
+=======
+aws-sdk-bedrock.workspace = true
+>>>>>>> release/v1.17.2
 aws-sdk-bedrockruntime.workspace = true
 aws-smithy-types.workspace = true
 futures.workspace = true
 http_client.workspace = true
+<<<<<<< HEAD
 schemars = { workspace = true, features = ["derive"], optional = true }
 serde.workspace = true
+=======
+log.workspace = true
+schemars = { workspace = true, features = ["derive"], optional = true }
+serde = { workspace = true, features = ["derive"] }
+>>>>>>> release/v1.17.2
 serde_json.workspace = true
-strum.workspace = true
 thiserror.workspace = true

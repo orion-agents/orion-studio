@@ -28,44 +28,29 @@ use std::time::Duration;
 use ui::SharedString;
 use util::ResultExt;
 use util::debug_panic;
-use util::paths::PathWithPosition;
-use workspace::PathList;
-use workspace::item::ItemHandle;
-use workspace::{AppState, MultiWorkspace, OpenOptions, OpenResult, SerializedWorkspaceLocation};
 
 const ORION_CLI_URL_PREFIX: &str = "orion-cli://";
 const LEGACY_ZED_CLI_URL_PREFIX: &str = "zed-cli://";
 const ORION_DOCK_ACTION_URL_PREFIX: &str = "orion-dock-action://";
 const LEGACY_ZED_DOCK_ACTION_URL_PREFIX: &str = "zed-dock-action://";
 
-#[cfg(any(test, target_os = "windows"))]
-pub(super) fn canonical_cli_url(server_name: &str) -> String {
-    format!("{ORION_CLI_URL_PREFIX}{server_name}")
-}
-
-#[cfg(any(test, target_os = "windows"))]
-pub(super) fn canonical_dock_action_url(action_index: usize) -> String {
-    format!("{ORION_DOCK_ACTION_URL_PREFIX}{action_index}")
-}
-
 fn cli_server_name_from_url(url: &str) -> Option<&str> {
     url.strip_prefix(ORION_CLI_URL_PREFIX)
         .or_else(|| url.strip_prefix(LEGACY_ZED_CLI_URL_PREFIX))
 }
 
-fn dock_action_index_from_url(url: &str) -> Option<&str> {
-    url.strip_prefix(ORION_DOCK_ACTION_URL_PREFIX)
-        .or_else(|| url.strip_prefix(LEGACY_ZED_DOCK_ACTION_URL_PREFIX))
+fn app_url_path(url: &str) -> Option<&str> {
+    url.strip_prefix("orion://")
+        .or_else(|| url.strip_prefix("zed://"))
 }
 
 pub(super) fn is_internal_app_url(url: &str) -> bool {
     app_url_path(url).is_some() || cli_server_name_from_url(url).is_some()
 }
-
-#[cfg(any(test, target_os = "linux", target_os = "freebsd"))]
-fn canonical_cli_socket_path(data_dir: &Path, release_channel: &str) -> PathBuf {
-    data_dir.join(format!("orion-studio-{release_channel}.sock"))
-}
+use util::paths::{PathStyle, PathWithPosition, url_path_to_path};
+use workspace::PathList;
+use workspace::item::ItemHandle;
+use workspace::{AppState, MultiWorkspace, OpenOptions, OpenResult, SerializedWorkspaceLocation};
 
 #[derive(Default, Debug)]
 pub struct OpenRequest {
@@ -95,7 +80,7 @@ pub enum OpenRequestKind {
         external_source_prompt: Option<ExternalSourcePrompt>,
     },
     InstallSkill {
-        /// Full `SKILL.md` contents embedded in an application skill share link.
+        /// Full `SKILL.md` contents embedded in a `zed://skill` share link.
         content: String,
     },
     DockMenuAction {
@@ -189,56 +174,42 @@ impl OpenRequest {
         }
 
         for url in request.urls {
-            let app_url_path = app_url_path(&url);
-            if let Some(server_name) = cli_server_name_from_url(&url) {
+            if let Some(server_name) = url.strip_prefix("zed-cli://") {
                 this.kind = Some(OpenRequestKind::CliConnection(connect_to_cli(server_name)?));
-            } else if let Some(action_index) = dock_action_index_from_url(&url) {
+            } else if let Some(action_index) = url.strip_prefix("zed-dock-action://") {
                 this.kind = Some(OpenRequestKind::DockMenuAction {
                     index: action_index.parse()?,
                 });
             } else if let Some(file) = url.strip_prefix("file://") {
-                this.parse_file_path(file)
-            } else if let Some(file) = app_url_path.and_then(|path| path.strip_prefix("file")) {
-                this.parse_file_path(file)
-            } else if let Some(file) = app_url_path.and_then(|path| path.strip_prefix("ssh")) {
+                this.parse_local_file_path(file)
+            } else if let Some(file) = url.strip_prefix("zed://file") {
+                this.parse_local_file_path(file)
+            } else if let Some(file) = url.strip_prefix("zed://ssh") {
                 let ssh_url = "ssh:/".to_string() + file;
                 this.parse_ssh_file_path(&ssh_url, cx)?
-            } else if let Some(extension_id) =
-                app_url_path.and_then(|path| path.strip_prefix("extension/"))
-            {
+            } else if let Some(extension_id) = url.strip_prefix("zed://extension/") {
                 this.kind = Some(OpenRequestKind::Extension {
                     extension_id: extension_id.to_string(),
                 });
-            } else if app_url_path.is_some_and(|path| path == "skill" || path.starts_with("skill?"))
-            {
+            } else if url.starts_with(agent_skills::SKILL_SHARE_LINK_PREFIX) {
                 this.parse_skill_install_url(&url)?
-            } else if let Some(agent_path) =
-                app_url_path.and_then(|path| path.strip_prefix("agent"))
-            {
+            } else if let Some(agent_path) = url.strip_prefix("zed://agent") {
                 this.parse_agent_url(agent_path)
-            } else if matches!(app_url_path, Some("") | Some("open") | Some("open/")) {
+            } else if url == "zed://" || url == "zed://open" || url == "zed://open/" {
                 this.kind = Some(OpenRequestKind::FocusApp);
-            } else if let Some(schema_path) =
-                app_url_path.and_then(|path| path.strip_prefix("schemas/"))
-            {
+            } else if let Some(schema_path) = url.strip_prefix("zed://schemas/") {
                 this.kind = Some(OpenRequestKind::BuiltinJsonSchema {
                     schema_path: schema_path.to_string(),
                 });
-            } else if matches!(app_url_path, Some("settings") | Some("settings/")) {
+            } else if url == "zed://settings" || url == "zed://settings/" {
                 this.kind = Some(OpenRequestKind::Setting { setting_path: None });
-            } else if let Some(setting_path) =
-                app_url_path.and_then(|path| path.strip_prefix("settings/"))
-            {
+            } else if let Some(setting_path) = url.strip_prefix("zed://settings/") {
                 this.kind = Some(OpenRequestKind::Setting {
                     setting_path: Some(setting_path.to_string()),
                 });
-            } else if let Some(clone_path) =
-                app_url_path.and_then(|path| path.strip_prefix("git/clone"))
-            {
+            } else if let Some(clone_path) = url.strip_prefix("zed://git/clone") {
                 this.parse_git_clone_url(clone_path)?
-            } else if let Some(commit_path) =
-                app_url_path.and_then(|path| path.strip_prefix("git/commit/"))
-            {
+            } else if let Some(commit_path) = url.strip_prefix("zed://git/commit/") {
                 this.parse_git_commit_url(commit_path)?
             } else if url.starts_with("ssh://") {
                 this.parse_ssh_file_path(&url, cx)?
@@ -268,9 +239,16 @@ impl OpenRequest {
         }
     }
 
+    fn parse_local_file_path(&mut self, file: &str) {
+        if let Some(decoded) = urlencoding::decode(file).log_err() {
+            self.open_paths
+                .push(url_path_to_path(&decoded, PathStyle::local()).to_owned())
+        }
+    }
+
     fn parse_agent_url(&mut self, agent_path: &str) {
         // Format: "" or "?prompt=<text>".
-        let agent_path = agent_path.strip_prefix('/').unwrap_or(agent_path);
+        let agent_path = agent_path.trim_prefix('/');
         let external_source_prompt = agent_path.strip_prefix('?').and_then(|query| {
             url::form_urlencoded::parse(query.as_bytes())
                 .find_map(|(key, value)| (key == "prompt").then_some(value))
@@ -282,7 +260,7 @@ impl OpenRequest {
     }
 
     fn parse_skill_install_url(&mut self, url: &str) -> Result<()> {
-        // Format: orion://skill?data=<base64url of SKILL.md contents>
+        // Format: zed://skill?data=<base64url of SKILL.md contents>
         let content = agent_skills::decode_skill_share_link(url)?;
         self.kind = Some(OpenRequestKind::InstallSkill { content });
         Ok(())
@@ -290,7 +268,7 @@ impl OpenRequest {
 
     fn parse_git_clone_url(&mut self, clone_path: &str) -> Result<()> {
         // Format: /?repo=<url> or ?repo=<url>
-        let clone_path = clone_path.strip_prefix('/').unwrap_or(clone_path);
+        let clone_path = clone_path.trim_prefix('/');
 
         let query = clone_path
             .strip_prefix('?')
@@ -346,8 +324,9 @@ impl OpenRequest {
             Some(urlencoding::decode(url.username())?.into_owned())
         };
         let port = url.port();
+        // Refuse earlier local paths; earlier ssh paths are left to the connection check below.
         anyhow::ensure!(
-            self.open_paths.is_empty(),
+            self.open_paths.is_empty() || self.remote_connection.is_some(),
             "cannot open both local and ssh paths"
         );
         let mut connection_options =
@@ -367,11 +346,6 @@ impl OpenRequest {
         self.parse_file_path(url.path());
         Ok(())
     }
-}
-
-fn app_url_path(url: &str) -> Option<&str> {
-    url.strip_prefix("orion://")
-        .or_else(|| url.strip_prefix("zed://"))
 }
 
 fn parse_ssh_url(url: &str) -> Result<url::Url> {
@@ -463,8 +437,8 @@ pub fn listen_for_cli_connections(opener: OpenListener) -> Result<()> {
     use release_channel::RELEASE_CHANNEL_NAME;
     use std::os::unix::net::UnixDatagram;
 
-    let sock_path = canonical_cli_socket_path(paths::data_dir(), RELEASE_CHANNEL_NAME.as_str());
-    // Remove the canonical socket if the process listening on it has died.
+    let sock_path = paths::data_dir().join(format!("zed-{}.sock", *RELEASE_CHANNEL_NAME));
+    // remove the socket if the process listening on it has died
     if let Err(e) = UnixDatagram::unbound()?.connect(&sock_path)
         && e.kind() == std::io::ErrorKind::ConnectionRefused
     {
@@ -490,7 +464,7 @@ fn connect_to_cli(
     Box<dyn CliResponseSink>,
 )> {
     let handshake_tx = ipc::IpcSender::<IpcHandshake>::connect(server_name.to_string())
-        .context("error connecting to the Orion Studio CLI")?;
+        .context("error connecting to cli")?;
     let (request_tx, request_rx) = ipc::channel::<CliRequest>()?;
     let (response_tx, response_rx) = ipc::channel::<CliResponse>()?;
 
@@ -499,7 +473,7 @@ fn connect_to_cli(
             requests: request_tx,
             responses: response_rx,
         })
-        .context("error sending the Orion Studio CLI IPC handshake")?;
+        .context("error sending ipc handshake")?;
 
     let (async_request_tx, async_request_rx) = futures::channel::mpsc::unbounded::<CliRequest>();
     thread::spawn(move || {
@@ -634,100 +608,127 @@ pub async fn handle_cli_connection(
     cx: &mut AsyncApp,
 ) {
     if let Some(request) = requests.next().await {
-        match request {
-            CliRequest::Open {
-                urls,
+        handle_cli_request(request, requests, responses, app_state, cx).await;
+    }
+}
+
+pub async fn handle_cli_request(
+    request: CliRequest,
+    mut requests: mpsc::UnboundedReceiver<CliRequest>,
+    responses: Box<dyn CliResponseSink>,
+    app_state: Arc<AppState>,
+    cx: &mut AsyncApp,
+) {
+    match request {
+        CliRequest::Open {
+            urls,
+            paths,
+            diff_paths,
+            diff_all,
+            wait,
+            wsl,
+            mut open_behavior,
+            env,
+            user_data_dir: _,
+            dev_container,
+            cwd,
+        } => {
+            if !urls.is_empty() {
+                cx.update(|cx| {
+                    match OpenRequest::parse(
+                        RawOpenRequest {
+                            urls,
+                            diff_paths,
+                            diff_all,
+                            dev_container,
+                            wsl,
+                            open_behavior: Some(open_behavior),
+                        },
+                        cx,
+                    ) {
+                        Ok(open_request) => {
+                            cx.activate(true);
+                            handle_open_request(open_request, app_state.clone(), cx);
+                            responses.send(CliResponse::Exit { status: 0 }).log_err();
+                        }
+                        Err(e) => {
+                            responses
+                                .send(CliResponse::Stderr {
+                                    message: format!("{e}"),
+                                })
+                                .log_err();
+                            responses.send(CliResponse::Exit { status: 1 }).log_err();
+                        }
+                    };
+                });
+                return;
+            }
+
+            if open_behavior == cli::OpenBehavior::Default {
+                match resolve_open_behavior(
+                    &paths,
+                    &app_state,
+                    responses.as_ref(),
+                    &mut requests,
+                    cx,
+                )
+                .await
+                {
+                    Some(settings::CliDefaultOpenBehavior::ExistingWindow) => {
+                        open_behavior = cli::OpenBehavior::ExistingWindow;
+                    }
+                    Some(settings::CliDefaultOpenBehavior::NewWindow) => {
+                        open_behavior = cli::OpenBehavior::PreferNewWindow;
+                    }
+                    None => {}
+                }
+            }
+
+            if open_behavior == cli::OpenBehavior::Default {
+                open_behavior = cx.update(|cx| open_behavior_for_default_setting(cx));
+            }
+
+            cx.update(|cx| cx.activate(true));
+
+            let open_workspace_result = open_workspaces(
                 paths,
                 diff_paths,
                 diff_all,
+                open_behavior,
+                responses.as_ref(),
                 wait,
-                wsl,
-                mut open_behavior,
-                env,
-                user_data_dir: _,
                 dev_container,
+                app_state.clone(),
+                env,
                 cwd,
-            } => {
-                if !urls.is_empty() {
-                    cx.update(|cx| {
-                        match OpenRequest::parse(
-                            RawOpenRequest {
-                                urls,
-                                diff_paths,
-                                diff_all,
-                                dev_container,
-                                wsl,
-                                open_behavior: Some(open_behavior),
-                            },
-                            cx,
-                        ) {
-                            Ok(open_request) => {
-                                cx.activate(true);
-                                handle_open_request(open_request, app_state.clone(), cx);
-                                responses.send(CliResponse::Exit { status: 0 }).log_err();
-                            }
-                            Err(e) => {
-                                responses
-                                    .send(CliResponse::Stderr {
-                                        message: format!("{e}"),
-                                    })
-                                    .log_err();
-                                responses.send(CliResponse::Exit { status: 1 }).log_err();
-                            }
-                        };
-                    });
-                    return;
-                }
+                cx,
+            )
+            .await;
 
-                if open_behavior == cli::OpenBehavior::Default {
-                    match resolve_open_behavior(
-                        &paths,
-                        &app_state,
-                        responses.as_ref(),
-                        &mut requests,
-                        cx,
-                    )
-                    .await
-                    {
-                        Some(settings::CliDefaultOpenBehavior::ExistingWindow) => {
-                            open_behavior = cli::OpenBehavior::ExistingWindow;
-                        }
-                        Some(settings::CliDefaultOpenBehavior::NewWindow) => {
-                            open_behavior = cli::OpenBehavior::PreferNewWindow;
-                        }
-                        None => {}
-                    }
-                }
-
-                if open_behavior == cli::OpenBehavior::Default {
-                    open_behavior = cx.update(|cx| open_behavior_for_default_setting(cx));
-                }
-
-                cx.update(|cx| cx.activate(true));
-
-                let open_workspace_result = open_workspaces(
-                    paths,
-                    diff_paths,
-                    diff_all,
-                    open_behavior,
-                    responses.as_ref(),
-                    wait,
-                    dev_container,
-                    app_state.clone(),
-                    env,
-                    cwd,
-                    cx,
-                )
-                .await;
-
-                let status = if open_workspace_result.is_err() { 1 } else { 0 };
-                responses.send(CliResponse::Exit { status }).log_err();
-            }
-            CliRequest::SetOpenBehavior { .. } => {
-                // We handle this case in a situation-specific way in
-                // resolve_open_behavior
-                debug_panic!("unexpected SetOpenBehavior message");
-            }
+            let status = if open_workspace_result.is_err() { 1 } else { 0 };
+            responses.send(CliResponse::Exit { status }).log_err();
+        }
+        CliRequest::SetOpenBehavior { .. } => {
+            // We handle this case in a situation-specific way in
+            // resolve_open_behavior
+            debug_panic!("unexpected SetOpenBehavior message");
+        }
+        CliRequest::DebugState => {
+            // Deliberately does not activate the app: activation redraws
+            // windows and would disturb the state being inspected.
+            let state = cx.update(|cx| cx.debug_state());
+            let response = match serde_json::to_string_pretty(&state) {
+                Ok(message) => CliResponse::Stdout { message },
+                Err(error) => CliResponse::Stderr {
+                    message: format!("failed to serialize debug state: {error}"),
+                },
+            };
+            let status = match response {
+                CliResponse::Stdout { .. } => 0,
+                _ => 1,
+            };
+            responses.send(response).log_err();
+            responses.send(CliResponse::Exit { status }).log_err();
         }
     }
 }
@@ -756,19 +757,15 @@ async fn resolve_open_behavior(
     }
 
     if !paths.is_empty() {
-        let paths_as_pathbufs: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
         let paths_in_existing_workspace = cx.update(|cx| {
             for window in cx.windows() {
-                if let Some(multi_workspace) = window.downcast::<MultiWorkspace>() {
-                    if let Ok(multi_workspace) = multi_workspace.read(cx) {
-                        for workspace in multi_workspace.workspaces() {
-                            let project = workspace.read(cx).project().read(cx);
-                            if project
-                                .visibility_for_paths(&paths_as_pathbufs, false, cx)
-                                .is_some()
-                            {
-                                return true;
-                            }
+                if let Some(multi_workspace) = window.downcast::<MultiWorkspace>()
+                    && let Ok(multi_workspace) = multi_workspace.read(cx)
+                {
+                    for workspace in multi_workspace.workspaces() {
+                        let project = workspace.read(cx).project().read(cx);
+                        if project.visibility_for_paths(&paths, false, cx).is_some() {
+                            return true;
                         }
                     }
                 }
@@ -779,14 +776,13 @@ async fn resolve_open_behavior(
         if paths_in_existing_workspace {
             return None;
         }
-    }
 
-    if !paths.is_empty() {
-        let has_directory =
-            futures::future::join_all(paths.iter().map(|p| app_state.fs.is_dir(Path::new(p))))
-                .await
-                .into_iter()
-                .any(|is_dir| is_dir);
+        let has_directory = paths
+            .iter()
+            .map(|path| app_state.fs.is_dir(Path::new(path)))
+            .collect::<futures::stream::FuturesUnordered<_>>()
+            .any(|is_dir| async move { is_dir })
+            .await;
 
         if !has_directory {
             return None;
@@ -853,9 +849,7 @@ pub(crate) fn open_options_for_behavior(
 
     // If reuse flag is passed, open a new workspace in an existing window.
     let requesting_window = if open_behavior == cli::OpenBehavior::Reuse {
-        workspace::workspace_windows_for_location(location, cx)
-            .into_iter()
-            .next()
+        workspace::workspace_windows_for_location(location, cx).next()
     } else {
         None
     };
@@ -1022,7 +1016,18 @@ async fn open_local_workspace(
         && !diff_paths.is_empty()
         && let Some(cwd) = cwd
     {
-        workspace_paths.push(cwd.to_string_lossy().to_string());
+        // Avoid adding cwd as a root to the focused window with `--add`.
+        // Without a focused local window, retain cwd for workspace matching.
+        let add_to_active_window = open_options.workspace_matching
+            == workspace::WorkspaceMatching::MatchSubdirectory
+            && cx.update(|cx| {
+                let active_window = cx.active_window();
+                workspace::workspace_windows_for_location(&SerializedWorkspaceLocation::Local, cx)
+                    .any(|window| Some(window.into()) == active_window)
+            });
+        if !add_to_active_window {
+            workspace_paths.push(cwd.to_string_lossy().to_string());
+        }
     }
 
     let paths_with_position =
@@ -1190,7 +1195,7 @@ mod tests {
     use session::Session;
     use std::{path::Path, sync::Arc, task::Poll};
     use util::path;
-    use workspace::{AppState, MultiWorkspace};
+    use workspace::{AppState, MultiWorkspace, Workspace};
 
     struct DiscardResponseSink;
 
@@ -1208,54 +1213,6 @@ mod tests {
                 .send(response)
                 .map_err(|error| anyhow::anyhow!("{error}"))
         }
-    }
-
-    #[test]
-    fn cli_url_contract_emits_orion_and_accepts_legacy() {
-        let canonical_url = canonical_cli_url("server-name");
-        assert_eq!(canonical_url, "orion-cli://server-name");
-        assert!(!canonical_url.contains("zed-cli"));
-
-        assert_eq!(
-            cli_server_name_from_url("orion-cli://server-name"),
-            Some("server-name")
-        );
-        assert_eq!(
-            cli_server_name_from_url("zed-cli://legacy-server"),
-            Some("legacy-server")
-        );
-        assert_eq!(cli_server_name_from_url("https://example.com"), None);
-    }
-
-    #[test]
-    fn dock_action_url_contract_emits_orion_and_accepts_legacy() {
-        let canonical_url = canonical_dock_action_url(7);
-        assert_eq!(canonical_url, "orion-dock-action://7");
-        assert!(!canonical_url.contains("zed-dock-action"));
-
-        assert_eq!(dock_action_index_from_url(&canonical_url), Some("7"));
-        assert_eq!(dock_action_index_from_url("zed-dock-action://8"), Some("8"));
-    }
-
-    #[test]
-    fn internal_url_contract_accepts_canonical_and_legacy_cli_schemes() {
-        for url in [
-            "orion://settings",
-            "zed://settings",
-            "orion-cli://server-name",
-            "zed-cli://legacy-server",
-        ] {
-            assert!(is_internal_app_url(url), "expected internal URL: {url}");
-        }
-        assert!(!is_internal_app_url("https://example.com"));
-    }
-
-    #[test]
-    fn canonical_cli_socket_path_uses_orion_name() {
-        let data_dir = Path::new("/tmp/orion-studio-test");
-        let socket_path = canonical_cli_socket_path(data_dir, "preview");
-        assert_eq!(socket_path, data_dir.join("orion-studio-preview.sock"));
-        assert!(!socket_path.to_string_lossy().contains("zed-preview.sock"));
     }
 
     fn assert_ssh_parse(
@@ -1468,6 +1425,32 @@ mod tests {
         );
     }
 
+    // The path part of `file://` and `zed://file` URLs starts with `/` before the drive letter,
+    // `/C:/root/test.txt` should be parsed as `C:/root/test.txt`
+    #[cfg(target_os = "windows")]
+    #[gpui::test]
+    fn test_parse_file_urls_with_drive_letter_on_windows(cx: &mut TestAppContext) {
+        let _app_state = init_test(cx);
+
+        for (input, expected) in [
+            ("zed://file/C:/root/test.txt:10", "C:/root/test.txt:10"),
+            ("zed://file/C%3A/root/test.txt", "C:/root/test.txt"),
+            ("file:///C:/root/test.txt", "C:/root/test.txt"),
+        ] {
+            let request = cx.update(|cx| {
+                OpenRequest::parse(
+                    RawOpenRequest {
+                        urls: vec![input.into()],
+                        ..Default::default()
+                    },
+                    cx,
+                )
+                .unwrap()
+            });
+            assert_eq!(request.open_paths, vec![expected], "{input}");
+        }
+    }
+
     #[gpui::test]
     fn test_parse_ssh_url_preserves_open_behavior(cx: &mut TestAppContext) {
         let _app_state = init_test(cx);
@@ -1507,6 +1490,76 @@ mod tests {
                 )
             });
             assert!(result.is_err(), "{input} should be rejected");
+        }
+    }
+
+    #[gpui::test]
+    fn test_parse_ssh_urls_of_one_connection(cx: &mut TestAppContext) {
+        let _app_state = init_test(cx);
+
+        let request = cx.update(|cx| {
+            OpenRequest::parse(
+                RawOpenRequest {
+                    urls: vec![
+                        "ssh://me@host/project".into(),
+                        "ssh://me@host/project/README.md".into(),
+                    ],
+                    ..Default::default()
+                },
+                cx,
+            )
+            .unwrap()
+        });
+        assert_eq!(
+            request.remote_connection.unwrap(),
+            RemoteConnectionOptions::Ssh(SshConnectionOptions {
+                host: "host".into(),
+                username: Some("me".into()),
+                ..Default::default()
+            })
+        );
+        assert_eq!(request.open_paths, vec!["/project", "/project/README.md"]);
+    }
+
+    #[gpui::test]
+    fn test_reject_ssh_urls_with_other_paths(cx: &mut TestAppContext) {
+        let _app_state = init_test(cx);
+
+        for (wsl, urls, expected) in [
+            (
+                None,
+                ["file:///tmp/local", "ssh://me@host/project"],
+                "cannot open both local and ssh paths",
+            ),
+            (
+                None,
+                ["ssh://me@host/project", "ssh://me@other/project"],
+                "cannot open multiple different remote connections",
+            ),
+            (
+                None,
+                ["ssh://me@host/project", "ssh://you@host/project"],
+                "cannot open multiple different remote connections",
+            ),
+            (
+                Some("Ubuntu"),
+                ["file:///home/me/project", "ssh://me@host/project"],
+                "cannot open multiple different remote connections",
+            ),
+        ] {
+            let error = cx
+                .update(|cx| {
+                    OpenRequest::parse(
+                        RawOpenRequest {
+                            urls: urls.iter().map(|url| url.to_string()).collect(),
+                            wsl: wsl.map(str::to_string),
+                            ..Default::default()
+                        },
+                        cx,
+                    )
+                })
+                .unwrap_err();
+            assert_eq!(error.to_string(), expected, "{urls:?}");
         }
     }
 
@@ -1574,26 +1627,24 @@ mod tests {
     fn test_parse_agent_url(cx: &mut TestAppContext) {
         let _app_state = init_test(cx);
 
-        for url in ["orion://agent", "zed://agent"] {
-            let request = cx.update(|cx| {
-                OpenRequest::parse(
-                    RawOpenRequest {
-                        urls: vec![url.into()],
-                        ..Default::default()
-                    },
-                    cx,
-                )
-                .unwrap()
-            });
+        let request = cx.update(|cx| {
+            OpenRequest::parse(
+                RawOpenRequest {
+                    urls: vec!["zed://agent".into()],
+                    ..Default::default()
+                },
+                cx,
+            )
+            .unwrap()
+        });
 
-            match request.kind {
-                Some(OpenRequestKind::AgentPanel {
-                    external_source_prompt,
-                }) => {
-                    assert_eq!(external_source_prompt, None);
-                }
-                _ => panic!("Expected AgentPanel kind for {url}"),
+        match request.kind {
+            Some(OpenRequestKind::AgentPanel {
+                external_source_prompt,
+            }) => {
+                assert_eq!(external_source_prompt, None);
             }
+            _ => panic!("Expected AgentPanel kind"),
         }
     }
 
@@ -1644,7 +1695,7 @@ mod tests {
     }
 
     fn agent_url_with_prompt(prompt: &str) -> String {
-        let mut serializer = url::form_urlencoded::Serializer::new("orion://agent?".to_string());
+        let mut serializer = url::form_urlencoded::Serializer::new("zed://agent?".to_string());
         serializer.append_pair("prompt", prompt);
         serializer.finish()
     }
@@ -1714,14 +1765,7 @@ mod tests {
     fn test_parse_focus_app_url(cx: &mut TestAppContext) {
         let _app_state = init_test(cx);
 
-        for url in [
-            "orion://",
-            "orion://open",
-            "orion://open/",
-            "zed://",
-            "zed://open",
-            "zed://open/",
-        ] {
+        for url in ["zed://", "zed://open", "zed://open/"] {
             let request = cx.update(|cx| {
                 OpenRequest::parse(
                     RawOpenRequest {
@@ -1777,7 +1821,7 @@ mod tests {
         let request = cx.update(|cx| {
             OpenRequest::parse(
                 RawOpenRequest {
-                    urls: vec!["orion://git/commit/abc123?repo=path/to/repo".into()],
+                    urls: vec!["zed://git/commit/abc123?repo=path/to/repo".into()],
                     ..Default::default()
                 },
                 cx,
@@ -2050,6 +2094,138 @@ mod tests {
             .unwrap();
     }
 
+    #[gpui::test]
+    async fn test_add_prefers_focused_window_and_active_workspace(cx: &mut TestAppContext) {
+        let app_state = init_test(cx);
+        app_state
+            .fs
+            .as_fake()
+            .insert_tree(path!("/root"), json!({ "project": {}, "other": {} }))
+            .await;
+
+        for _ in 0..2 {
+            open_workspace_file(
+                path!("/root/project"),
+                workspace::OpenOptions {
+                    workspace_matching: workspace::WorkspaceMatching::None,
+                    ..Default::default()
+                },
+                app_state.clone(),
+                cx,
+            )
+            .await;
+        }
+
+        let open_options = workspace::OpenOptions {
+            workspace_matching: workspace::WorkspaceMatching::MatchSubdirectory,
+            ..Default::default()
+        };
+        assert_eq!(cx.windows().len(), 2);
+        for window in cx.windows() {
+            let window = window
+                .downcast::<MultiWorkspace>()
+                .expect("workspace window");
+            let workspaces = window
+                .update(cx, |multi_workspace, window, cx| {
+                    let original = multi_workspace.workspace().clone();
+                    multi_workspace.retain_active_workspace(cx);
+                    let project = original.read(cx).project().clone();
+                    let added =
+                        cx.new(|cx| Workspace::new(None, project, app_state.clone(), window, cx));
+                    [added, original]
+                })
+                .expect("window exists");
+
+            for workspace in workspaces {
+                window
+                    .update(cx, |multi_workspace, window, cx| {
+                        multi_workspace.activate(workspace.clone(), None, window, cx);
+                        window.activate_window();
+                    })
+                    .expect("window exists");
+
+                for paths in [
+                    vec![PathBuf::from(path!("/root/project"))],
+                    vec![PathBuf::from(path!("/root/other"))],
+                    vec![],
+                ] {
+                    let target = workspace::find_existing_workspace(
+                        &paths,
+                        &open_options,
+                        &project::ProjectHost::Local,
+                        &mut cx.to_async(),
+                    )
+                    .expect("existing local workspace");
+                    assert_eq!(target.window, window);
+                    assert_eq!(target.workspace, workspace);
+                    assert!(matches!(target.visible, workspace::OpenVisible::All));
+                }
+            }
+        }
+    }
+
+    #[gpui::test]
+    async fn test_add_diff_does_not_add_cwd_to_focused_workspace(cx: &mut TestAppContext) {
+        let app_state = init_test(cx);
+        app_state
+            .fs
+            .as_fake()
+            .insert_tree(
+                path!("/root"),
+                json!({ "project": {}, "cwd": { "before": "old", "after": "new" } }),
+            )
+            .await;
+        open_workspace_file(
+            path!("/root/project"),
+            Default::default(),
+            app_state.clone(),
+            cx,
+        )
+        .await;
+        let window = cx
+            .windows()
+            .pop()
+            .and_then(|window| window.downcast::<MultiWorkspace>())
+            .expect("workspace window");
+        window
+            .update(cx, |_, window, _| window.activate_window())
+            .expect("window exists");
+
+        let errored = open_local_workspace(
+            vec![],
+            vec![[
+                path!("/root/cwd/before").into(),
+                path!("/root/cwd/after").into(),
+            ]],
+            false,
+            workspace::OpenOptions {
+                workspace_matching: workspace::WorkspaceMatching::MatchSubdirectory,
+                ..Default::default()
+            },
+            Some(PathBuf::from(path!("/root/cwd"))),
+            &DiscardResponseSink,
+            &app_state,
+            &mut cx.to_async(),
+        )
+        .await;
+
+        assert!(!errored);
+        assert_eq!(cx.windows().len(), 1);
+        window
+            .update(cx, |multi_workspace, _, cx| {
+                let workspace = multi_workspace.workspace().read(cx);
+                assert_eq!(workspace.items(cx).count(), 1);
+                let roots = workspace
+                    .project()
+                    .read(cx)
+                    .visible_worktrees(cx)
+                    .map(|worktree| worktree.read(cx).abs_path().to_path_buf())
+                    .collect::<Vec<_>>();
+                assert_eq!(roots, vec![PathBuf::from(path!("/root/project"))]);
+            })
+            .expect("window exists");
+    }
+
     async fn open_workspace_file(
         path: &str,
         open_options: workspace::OpenOptions,
@@ -2150,17 +2326,15 @@ mod tests {
 
         // Now test the reuse functionality - should replace the existing workspace
         let workspace_paths_reuse = vec![file1_path.to_string()];
-        let paths: Vec<PathBuf> = workspace_paths_reuse.iter().map(PathBuf::from).collect();
+        let paths: Vec<_> = workspace_paths_reuse.iter().map(PathBuf::from).collect();
         let window_to_replace = workspace::find_existing_workspace(
             &paths,
             &workspace::OpenOptions::default(),
-            &workspace::SerializedWorkspaceLocation::Local,
+            &project::ProjectHost::Local,
             &mut cx.to_async(),
         )
-        .await
-        .0
         .unwrap()
-        .0;
+        .window;
 
         let errored_reuse = cx
             .spawn({

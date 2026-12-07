@@ -38,6 +38,171 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use settings_macros::{MergeFrom, with_fallible_options};
 
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, MergeFrom)]
+#[serde(default)]
+pub struct ExperimentalSettingsContent {
+    /// Permissions for acquiring and executing managed resources.
+    pub permissions: Option<ResourcePermissionsContent>,
+}
+
+/// Policies for managing binaries and executing commands.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, MergeFrom)]
+#[serde(default)]
+pub struct ResourcePermissionsContent {
+    /// Permission for commands without an explicit override.
+    pub default: Option<ResourcePermission>,
+    /// Policy for management attempts, including network checks, downloads and updates.
+    pub management: Option<ResourceManagement>,
+    /// Ordered resource rules. The first matching entry wins.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resources: Option<Vec<ResourcePermissionContent>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ResourcePermissionContent {
+    pub resource: ResourceSpecifier,
+    pub management: Option<ResourceManagement>,
+    /// Ordered command rules. The first matching command wins.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub commands: Vec<CommandPermissionRule<NpmCommandKind>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NpmCommandKind {
+    Install,
+    BinaryPath,
+    LatestVersion,
+    Version,
+    Run,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum ResourceSpecifier {
+    All(ResourceKind),
+    Specific(ResourceId),
+}
+
+impl ResourceSpecifier {
+    pub fn matches(&self, id: &ResourceId) -> bool {
+        match self {
+            Self::All(kind) => *kind == ResourceKind::from(id),
+            Self::Specific(resource) => resource == id,
+        }
+    }
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema, strum::EnumDiscriminants,
+)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[strum_discriminants(name(ResourceKind))]
+#[strum_discriminants(derive(Serialize, Deserialize, JsonSchema))]
+#[strum_discriminants(serde(rename_all = "snake_case"))]
+pub enum ResourceId {
+    Npm { payload: NpmResourceId },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NpmResourceId {
+    pub name: String,
+}
+
+impl ResourcePermissionsContent {
+    pub fn resource(&self, id: &ResourceId) -> Option<&ResourcePermissionContent> {
+        self.resources
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .find(|entry| entry.resource.matches(id))
+    }
+
+    pub fn set_management_permission(
+        &mut self,
+        id: ResourceId,
+        permission: Option<ResourcePermission>,
+    ) {
+        if permission.is_none() && self.resources.is_none() {
+            return;
+        }
+        let resources = self.resources.get_or_insert_default();
+        let insertion_position = resources
+            .iter()
+            .position(|entry| entry.resource.matches(&id))
+            .unwrap_or(resources.len());
+        let specifier = ResourceSpecifier::Specific(id);
+        let position = resources
+            .iter()
+            .position(|entry| entry.resource == specifier);
+        if permission.is_some() {
+            let mut entry = if let Some(position) = position {
+                resources.remove(position)
+            } else {
+                ResourcePermissionContent {
+                    resource: specifier,
+                    management: None,
+                    commands: Vec::new(),
+                }
+            };
+            entry.management = permission.map(Into::into);
+            resources.insert(insertion_position, entry);
+        } else if let Some(position) = position {
+            let entry = &mut resources[position];
+            entry.management = None;
+            if entry.commands.is_empty() {
+                resources.remove(position);
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CommandPermissionRule<T> {
+    pub permission: ResourcePermission,
+    pub command: T,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, MergeFrom)]
+#[serde(rename_all = "snake_case")]
+pub enum ResourcePermission {
+    Allowed,
+    Denied,
+    Prompt,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, MergeFrom)]
+#[serde(rename_all = "snake_case")]
+pub enum ResourceManagement {
+    /// Zed may check for, install, and update its managed binaries.
+    Automatic,
+    /// Ask before each management attempt, including network checks.
+    Ask,
+    /// Only use existing binaries; never check for downloads or updates.
+    Never,
+}
+
+impl From<ResourceManagement> for ResourcePermission {
+    fn from(policy: ResourceManagement) -> Self {
+        match policy {
+            ResourceManagement::Automatic => Self::Allowed,
+            ResourceManagement::Ask => Self::Prompt,
+            ResourceManagement::Never => Self::Denied,
+        }
+    }
+}
+
+impl From<ResourcePermission> for ResourceManagement {
+    fn from(permission: ResourcePermission) -> Self {
+        match permission {
+            ResourcePermission::Allowed => Self::Automatic,
+            ResourcePermission::Prompt => Self::Ask,
+            ResourcePermission::Denied => Self::Never,
+        }
+    }
+}
+
 /// A non-negative size in pixels.
 ///
 /// Valid range: 0.0 and up
@@ -199,9 +364,11 @@ pub struct SettingsContent {
     pub call_hierarchy: Option<CallHierarchySettingsContent>,
 
     pub git_panel: Option<GitPanelSettingsContent>,
+    pub git_graph: Option<GitGraphSettingsContent>,
 
     pub tabs: Option<ItemSettingsContent>,
     pub tab_bar: Option<TabBarSettingsContent>,
+    pub tab_switcher: Option<TabSwitcherSettingsContent>,
     pub status_bar: Option<StatusBarSettingsContent>,
 
     pub preview_tabs: Option<PreviewTabsSettingsContent>,
@@ -209,7 +376,7 @@ pub struct SettingsContent {
     pub agent: Option<AgentSettingsContent>,
     pub agent_servers: Option<AllAgentServersSettings>,
 
-    /// Configuration of audio in Orion Studio.
+    /// Configuration of audio in Zed.
     pub audio: Option<AudioSettingsContent>,
 
     /// Whether or not to automatically check for updates.
@@ -217,11 +384,11 @@ pub struct SettingsContent {
     /// Default: true
     pub auto_update: Option<bool>,
 
-    /// This base keymap setting adjusts Orion Studio's default keybindings to be similar
-    /// to other common code editors. By default, Orion Studio's keymap closely follows VS Code's
-    /// keymap, with minor adjustments, this corresponds to the "VSCode" setting.
+    /// This base keymap settings adjusts the default keybindings in Zed to be similar
+    /// to other common code editors. By default, Zed uses its own keymap, which
+    /// corresponds to the "Zed" setting.
     ///
-    /// Default: VSCode
+    /// Default: Zed
     pub base_keymap: Option<BaseKeymapContent>,
 
     /// Configuration for the collab panel visual settings.
@@ -279,6 +446,9 @@ pub struct SettingsContent {
     /// Configuration for Node-related features
     pub node: Option<NodeBinarySettings>,
 
+    #[serde(default)]
+    pub experimental: ExperimentalSettingsContent,
+
     pub proxy: Option<String>,
 
     /// Whether to reduce non-essential motion in the UI, such as loading
@@ -287,22 +457,22 @@ pub struct SettingsContent {
     /// Default: off
     pub reduce_motion: Option<ReduceMotionMode>,
 
-    /// The URL of the Orion Studio server to connect to.
+    /// The URL of the Zed server to connect to.
     pub server_url: Option<String>,
 
     /// The URL used as the key for credential storage.
     ///
     /// When set, credentials are stored under this URL instead of `server_url`.
-    /// This allows running multiple Orion Studio instances side by side without them
+    /// This allows running multiple Zed instances side by side without them
     /// overwriting each other's keychain entries.
     pub credentials_url: Option<String>,
 
     /// Configuration for session-related features
     pub session: Option<SessionSettingsContent>,
-    /// Control what information Orion Studio collects.
+    /// Control what info is collected by Zed.
     pub telemetry: Option<TelemetrySettingsContent>,
 
-    /// Configuration of the terminal in Orion Studio.
+    /// Configuration of the terminal in Zed.
     pub terminal: Option<TerminalSettingsContent>,
 
     pub title_bar: Option<TitleBarSettingsContent>,
@@ -312,13 +482,13 @@ pub struct SettingsContent {
     /// Default: false
     pub vim_mode: Option<bool>,
 
-    // Settings related to calls in Orion Studio.
+    // Settings related to calls in Zed
     pub calls: Option<CallSettingsContent>,
 
     /// Settings for the which-key popup.
     pub which_key: Option<WhichKeySettingsContent>,
 
-    /// Settings related to Vim mode in Orion Studio.
+    /// Settings related to Vim mode in Zed.
     pub vim: Option<VimSettingsContent>,
 
     /// Number of lines to search for modelines at the beginning and end of files.
@@ -337,7 +507,7 @@ pub struct SettingsContent {
 }
 
 /// Configuration for developer-oriented instrumentation tools that collect
-/// diagnostic data about a running Orion Studio instance.
+/// diagnostic data about a running Zed instance.
 #[with_fallible_options]
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema, MergeFrom)]
 pub struct InstrumentationSettingsContent {
@@ -404,7 +574,11 @@ impl SettingsContent {
 fallible_options::flattened_deserialize!(SettingsContent {
     sections: { project, theme, extension, workspace, editor, remote },
     options: {
+<<<<<<< HEAD
         call_hierarchy, command_palette, file_finder, git_panel, tabs, tab_bar, status_bar, preview_tabs, agent,
+=======
+        call_hierarchy, command_palette, file_finder, git_panel, git_graph, tabs, tab_bar, tab_switcher, status_bar, preview_tabs, agent,
+>>>>>>> release/v1.17.2
         agent_servers, audio, auto_update, base_keymap, collaboration_panel, debugger, diagnostics,
         git,
         global_lsp_settings, image_viewer, markdown_preview, repl, helix_mode, hide_mouse,
@@ -413,7 +587,8 @@ fallible_options::flattened_deserialize!(SettingsContent {
         title_bar, vim_mode, calls, which_key, vim, modeline_lines, feature_flags,
         instrumentation,
     },
-    defaults: {},
+    // A malformed permission policy must not be dropped in favor of default allowances.
+    defaults: { experimental },
 });
 
 fallible_options::flattened_deserialize!(UserSettingsContent {
@@ -476,7 +651,7 @@ pub enum ProfileBase {
     /// Apply profile settings on top of the user's current settings.
     #[default]
     User,
-    /// Apply profile settings on top of Orion Studio's default settings, ignoring user customizations.
+    /// Apply profile settings on top of Zed's default settings, ignoring user customizations.
     Default,
 }
 
@@ -487,7 +662,7 @@ pub struct SettingsProfile {
     /// What base settings to start from before applying this profile's overrides.
     ///
     /// - `user`: Apply on top of user's settings (default)
-    /// - `default`: Apply on top of Orion Studio's default settings, ignoring user customizations
+    /// - `default`: Apply on top of Zed's default settings, ignoring user customizations
     #[serde(default)]
     pub base: ProfileBase,
 
@@ -518,7 +693,7 @@ pub struct ExtensionsSettingsContent {
 
 /// Base key bindings scheme. Base keymaps can be overridden with user keymaps.
 ///
-/// Default: Orion
+/// Default: Zed
 #[derive(
     Copy,
     Clone,
@@ -548,7 +723,7 @@ pub enum BaseKeymapContent {
 
 impl strum::VariantNames for BaseKeymapContent {
     const VARIANTS: &'static [&'static str] = &[
-        "Orion",
+        "Zed",
         "VSCode",
         "JetBrains",
         "Sublime Text",
@@ -560,7 +735,7 @@ impl strum::VariantNames for BaseKeymapContent {
     ];
 }
 
-/// Configuration of audio in Orion Studio.
+/// Configuration of audio in Zed.
 #[with_fallible_options]
 #[derive(Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema, MergeFrom, Debug)]
 pub struct AudioSettingsContent {
@@ -604,17 +779,17 @@ impl From<Option<String>> for AudioOutputDeviceName {
     }
 }
 
-/// Control what information Orion Studio collects.
+/// Control what info is collected by Zed.
 #[with_fallible_options]
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Debug, MergeFrom)]
 pub struct TelemetrySettingsContent {
     /// Send debug info like crash reports.
     ///
-    /// Default: false
+    /// Default: true
     pub diagnostics: Option<bool>,
-    /// Send anonymized usage data such as which languages you use with Orion Studio.
+    /// Send anonymized usage data like what languages you're using Zed with.
     ///
-    /// Default: false
+    /// Default: true
     pub metrics: Option<bool>,
     /// Allow sending requests to Anthropic models that cannot be offered with
     /// Zero Data Retention.
@@ -626,21 +801,21 @@ pub struct TelemetrySettingsContent {
 impl Default for TelemetrySettingsContent {
     fn default() -> Self {
         Self {
-            diagnostics: Some(false),
-            metrics: Some(false),
+            diagnostics: Some(true),
+            metrics: Some(true),
             anthropic_retention: Some(false),
         }
     }
 }
 
 #[with_fallible_options]
-#[derive(Default, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Clone, MergeFrom)]
+#[derive(Default, Debug, PartialEq, Serialize, Deserialize, JsonSchema, Clone, MergeFrom)]
 pub struct DebuggerSettingsContent {
     /// Determines the stepping granularity.
     ///
     /// Default: line
     pub stepping_granularity: Option<SteppingGranularity>,
-    /// Whether the breakpoints should be reused across Orion Studio sessions.
+    /// Whether the breakpoints should be reused across Zed sessions.
     ///
     /// Default: true
     pub save_breakpoints: Option<bool>,
@@ -652,7 +827,7 @@ pub struct DebuggerSettingsContent {
     ///
     /// Default: 2000ms
     pub timeout: Option<u64>,
-    /// Whether to log messages between active debug adapters and Orion Studio.
+    /// Whether to log messages between active debug adapters and Zed
     ///
     /// Default: true
     pub log_dap_communications: Option<bool>,
@@ -664,6 +839,14 @@ pub struct DebuggerSettingsContent {
     ///
     /// Default: Bottom
     pub dock: Option<DockPosition>,
+    /// Default width of the debug panel in pixels when docked to the left or right.
+    ///
+    /// Default: 300
+    pub default_width: Option<PixelSetting>,
+    /// Default height of the debug panel in pixels when docked to the bottom.
+    ///
+    /// Default: 300
+    pub default_height: Option<PixelSetting>,
 }
 
 /// The granularity of one 'step' in the stepping requests `next`, `stepIn`, `stepOut`, and `stepBack`.
@@ -713,7 +896,7 @@ pub enum DockPosition {
     Right,
 }
 
-/// Configuration of voice calls in Orion Studio.
+/// Configuration of voice calls in Zed.
 #[with_fallible_options]
 #[derive(Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema, MergeFrom, Debug)]
 pub struct CallSettingsContent {
@@ -731,6 +914,10 @@ pub struct CallSettingsContent {
 #[with_fallible_options]
 #[derive(Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema, MergeFrom, Debug)]
 pub struct GitPanelSettingsContent {
+    /// Whether to show relative or absolute dates in commit history.
+    ///
+    /// Default: relative
+    pub date_style: Option<GitDateStyle>,
     /// Whether to show the panel button in the status bar.
     ///
     /// Default: true
@@ -821,6 +1008,18 @@ pub struct GitPanelSettingsContent {
     pub commit_editor: Option<GitPanelCommitEditor>,
 }
 
+<<<<<<< HEAD
+=======
+#[with_fallible_options]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema, MergeFrom, Debug)]
+pub struct GitGraphSettingsContent {
+    /// Whether to show relative or absolute dates in graph rows.
+    ///
+    /// Default: absolute
+    pub date_style: Option<GitDateStyle>,
+}
+
+>>>>>>> release/v1.17.2
 #[derive(
     Copy,
     Clone,
@@ -983,7 +1182,7 @@ pub struct FileFinderSettingsContent {
     /// Default: true
     pub skip_focus_for_active_in_search: Option<bool>,
     /// Whether to use gitignored files when searching.
-    /// Only files indexed by Orion Studio will be used, not necessarily all gitignored files.
+    /// Only the file Zed had indexed will be used, not necessary all the gitignored files.
     ///
     /// Default: Smart
     pub include_ignored: Option<IncludeIgnoredContent>,
@@ -994,7 +1193,11 @@ pub struct FileFinderSettingsContent {
     /// Whether to pre-fill the file finder's query with the text selected in the
     /// focused item (e.g. an editor or a terminal) when it is opened.
     ///
+<<<<<<< HEAD
     /// Default: true
+=======
+    /// Default: false
+>>>>>>> release/v1.17.2
     pub prefill_query_from_selection: Option<bool>,
 }
 
@@ -1016,7 +1219,7 @@ pub struct FileFinderSettingsContent {
 pub enum IncludeIgnoredContent {
     /// Use all gitignored files
     All,
-    /// Use only files indexed by Orion Studio.
+    /// Use only the files Zed had indexed
     Indexed,
     /// Be smart and search for ignored when called from a gitignored worktree
     #[default]
@@ -1404,7 +1607,7 @@ pub struct RemoteSettingsContent {
     pub use_podman: Option<bool>,
     /// Whether to build dev container images with BuildKit.
     ///
-    /// When unset, Orion Studio auto-detects BuildKit by probing for the `buildx` CLI
+    /// When unset, Zed auto-detects BuildKit by probing for the `buildx` CLI
     /// plugin. Set to `false` to force the classic Docker builder, which is
     /// required for Docker-compatible engines that lack an integrated BuildKit
     /// (e.g. Apple Container via a Docker-API bridge), where BuildKit builds
@@ -1439,8 +1642,8 @@ pub struct SshConnection {
     pub projects: collections::BTreeSet<RemoteProject>,
     /// Name to use for this server in UI.
     pub nickname: Option<String>,
-    // By default Orion Studio downloads the binary to the host directly.
-    // If this is set to true, Orion Studio downloads the binary to your local machine,
+    // By default Zed will download the binary to the host directly.
+    // If this is set to true, Zed will download the binary to your local machine,
     // and then upload it over the SSH connection. Useful if your SSH server has
     // limited outbound internet access.
     pub upload_binary_over_ssh: Option<bool>,
@@ -1504,6 +1707,17 @@ pub struct ReplSettingsContent {
     ///
     /// Default: 0
     pub output_max_height_lines: Option<usize>,
+}
+
+/// Settings for configuring the tab switcher behaviour.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema, MergeFrom)]
+pub struct TabSwitcherSettingsContent {
+    /// When false, files are not shown while cycling through the tab switcher.
+    /// Only the confirmed file (when the modifier key is released) is shown and
+    /// recorded in the MRU history.
+    ///
+    /// Default: true
+    pub show_file_preview: Option<bool>,
 }
 
 /// Settings for configuring the which-key popup behaviour.
@@ -1671,31 +1885,9 @@ impl std::str::FromStr for DelayMs {
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         s.trim()
-            .strip_suffix("ms")
-            .unwrap_or(s.trim())
+            .trim_suffix("ms")
             .parse::<u64>()
             .map(DelayMs)
             .with_context(|| format!("failed to parse delay duration: {s}"))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{BaseKeymapContent, TelemetrySettingsContent};
-    use anyhow::Result;
-
-    #[test]
-    fn base_keymap_serializes_as_orion_and_accepts_legacy_zed_name() -> Result<()> {
-        let legacy: BaseKeymapContent = serde_json::from_str("\"Zed\"")?;
-        assert_eq!(legacy, BaseKeymapContent::Orion);
-        assert_eq!(serde_json::to_string(&legacy)?, "\"Orion\"");
-        Ok(())
-    }
-
-    #[test]
-    fn telemetry_is_opt_in_by_default() {
-        let telemetry = TelemetrySettingsContent::default();
-        assert_eq!(telemetry.diagnostics, Some(false));
-        assert_eq!(telemetry.metrics, Some(false));
     }
 }

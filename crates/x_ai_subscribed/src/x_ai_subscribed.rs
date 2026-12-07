@@ -92,10 +92,25 @@ impl State {
             .spawn({
                 let credentials_provider = credentials_provider.clone();
                 async move |this, cx| {
+<<<<<<< HEAD
                     let result = credentials_provider
                         .read_credentials(CREDENTIALS_KEY, cx)
                         .await;
                     this.update(cx, |state, cx| {
+=======
+                    let result = language_model::read_credentials(
+                        credentials_provider.as_ref(),
+                        CREDENTIALS_KEY,
+                        cx,
+                    )
+                    .await;
+                    this.update(cx, |state, cx| {
+                        state.load_task = None;
+                        cx.notify();
+                        if state.auth_generation != 0 {
+                            return;
+                        }
+>>>>>>> release/v1.17.2
                         match result {
                             Ok(Some((_, bytes))) => {
                                 match serde_json::from_slice::<SuperGrokCredentials>(&bytes) {
@@ -116,8 +131,11 @@ impl State {
                                 log::error!("Failed to load SuperGrok credentials: {error:#}");
                             }
                         }
+<<<<<<< HEAD
                         state.load_task = None;
                         cx.notify();
+=======
+>>>>>>> release/v1.17.2
                     })?;
                     Ok::<(), Arc<anyhow::Error>>(())
                 }
@@ -387,6 +405,10 @@ fn supported_thinking_effort_levels(model: &SuperGrokModel) -> Vec<LanguageModel
                 name: name.into(),
                 value: value.into(),
                 is_default: Some(effort) == default_effort,
+<<<<<<< HEAD
+=======
+                supports_disabling_thinking: None,
+>>>>>>> release/v1.17.2
             })
         })
         .collect()
@@ -421,7 +443,14 @@ fn stream_open_ai_completion(
 ) -> BoxFuture<
     'static,
     Result<
+<<<<<<< HEAD
         futures::stream::BoxStream<'static, Result<ResponseStreamEvent>>,
+=======
+        futures::stream::BoxStream<
+            'static,
+            Result<ResponseStreamEvent, LanguageModelCompletionError>,
+        >,
+>>>>>>> release/v1.17.2
         LanguageModelCompletionError,
     >,
 > {
@@ -1320,7 +1349,11 @@ mod tests {
                 .status(200)
                 .body(http_client::AsyncBody::default())?)
         });
+<<<<<<< HEAD
         let state = cx.new(|cx| State::new(http, creds_provider, cx));
+=======
+        let state = cx.new(|cx| State::new(http.clone(), creds_provider.clone(), cx));
+>>>>>>> release/v1.17.2
         let load_task = cx
             .read(|cx| state.read(cx).load_task())
             .expect("constructor should start the credentials load");
@@ -1333,6 +1366,28 @@ mod tests {
             assert!(state.is_authenticated());
             assert!(state.load_task().is_none());
         });
+<<<<<<< HEAD
+=======
+
+        let state = cx.new(|cx| State::new(http, creds_provider, cx));
+        state.update(cx, |state, _| state.auth_generation += 1);
+        let load_task = cx
+            .read(|cx| state.read(cx).load_task())
+            .expect("constructor should start the credentials load");
+        cx.run_until_parked();
+        load_task.await.expect("stale load should complete");
+        cx.read(|cx| {
+            let state = state.read(cx);
+            assert_eq!(
+                state
+                    .credentials
+                    .as_ref()
+                    .map(|creds| creds.access_token.as_str()),
+                None
+            );
+            assert!(state.load_task().is_none());
+        });
+>>>>>>> release/v1.17.2
     }
 
     struct FakeCredentialsProvider {

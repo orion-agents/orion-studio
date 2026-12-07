@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 use anyhow::{Context as _, Result, anyhow, bail};
 use collections::{BTreeMap, HashMap};
 use credentials_provider::CredentialsProvider;
@@ -7,14 +8,31 @@ use gpui::{
     App, AsyncApp, BackgroundExecutor, Context, Entity, SharedString, Task, TaskExt, Window,
 };
 use http_client::{AsyncBody, CustomHeaders, HttpClient, Method, Request, http};
+=======
+use crate::provider::model_catalog_cache;
+use anyhow::{Result, anyhow};
+use collections::{BTreeMap, HashMap};
+use credentials_provider::CredentialsProvider;
+use fs::Fs;
+use futures::{FutureExt, StreamExt, future::BoxFuture};
+use gpui::{
+    App, AsyncApp, BackgroundExecutor, Context, Entity, SharedString, Task, TaskExt, Window,
+};
+use http_client::{AsyncBody, CustomHeaders, HttpClient, http};
+>>>>>>> release/v1.17.2
 use language_model::{
     ApiKeyState, AuthenticateError, EnvVar, IconOrSvg, InlineDescription, LanguageModel,
     LanguageModelClient, LanguageModelCompletionError, LanguageModelCompletionStream,
     LanguageModelEffortLevel, LanguageModelId, LanguageModelName, LanguageModelProvider,
     LanguageModelProviderId, LanguageModelProviderName, LanguageModelProviderState,
     LanguageModelRequest, LanguageModelToolChoiceSupport, ModelRateLimiters, ProviderSettingsView,
+<<<<<<< HEAD
     RateLimiter, ReasoningEffort, SubPageProviderSettings, env_var, unavailable_error,
+=======
+    ReasoningEffort, SubPageProviderSettings, env_var, unavailable_error,
+>>>>>>> release/v1.17.2
 };
+use opencode::catalog::{DiscoveredModel, MODEL_CATALOG_URL as RICH_MODEL_CATALOG_URL};
 use opencode::{ApiProtocol, OPENCODE_API_URL, OpenCodeSubscription};
 use serde::Deserialize;
 pub use settings::OpenCodeApiProtocol;
@@ -23,7 +41,11 @@ use settings::{Settings, SettingsStore, update_settings_file};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, LazyLock},
+<<<<<<< HEAD
     time::{Duration, SystemTime},
+=======
+    time::Duration,
+>>>>>>> release/v1.17.2
 };
 use ui::{
     Banner, ButtonLink, ConfiguredApiCard, Divider, List, ListBulletItem, Severity, Switch,
@@ -32,6 +54,7 @@ use ui::{
 use ui_input::InputField;
 use util::ResultExt;
 
+<<<<<<< HEAD
 use crate::provider::anthropic::{AnthropicEventMapper, into_anthropic};
 use crate::provider::google::{GoogleEventMapper, into_google};
 use crate::provider::open_ai::{
@@ -53,6 +76,8 @@ fn normalize_reasoning_effort(effort: &str) -> Option<ReasoningEffort> {
     }
 }
 
+=======
+>>>>>>> release/v1.17.2
 fn reasoning_effort_display(effort: ReasoningEffort) -> (&'static str, &'static str) {
     match effort {
         ReasoningEffort::None => ("None", "none"),
@@ -77,11 +102,15 @@ const PROVIDER_NAME: LanguageModelProviderName = LanguageModelProviderName::new(
 const API_KEY_ENV_VAR_NAME: &str = "OPENCODE_API_KEY";
 static API_KEY_ENV_VAR: LazyLock<EnvVar> = env_var!(API_KEY_ENV_VAR_NAME);
 const OPENCODE_SESSION_HEADER_NAME: &str = "x-opencode-session";
+<<<<<<< HEAD
 const RICH_MODEL_CATALOG_URL: &str = "https://models.opencode.ai/api.json";
 const MODEL_CATALOG_RESPONSE_LIMIT_BYTES: u64 = 8 * 1024 * 1024;
 const MODEL_CATALOG_FETCH_TIMEOUT: Duration = Duration::from_secs(15);
 const MODEL_CATALOG_DISK_FRESHNESS: Duration = Duration::from_secs(5 * 60);
 const MODEL_CATALOG_REFRESH_INTERVAL: Duration = Duration::from_secs(60 * 60);
+=======
+const MODEL_CATALOG_REFRESH_INTERVAL: Duration = model_catalog_cache::REFRESH_INTERVAL;
+>>>>>>> release/v1.17.2
 pub(crate) const RESERVED_HEADER_NAMES: &[&str] = &[OPENCODE_SESSION_HEADER_NAME];
 
 #[derive(Default, Clone, Debug, PartialEq)]
@@ -109,6 +138,7 @@ pub struct State {
     refresh_models_task: Option<Task<()>>,
     cache_path: PathBuf,
     fs: Arc<dyn Fs>,
+<<<<<<< HEAD
 }
 
 #[derive(Clone)]
@@ -116,6 +146,8 @@ struct DiscoveredModel {
     model: opencode::Model,
     supports_images: bool,
     supports_thinking: bool,
+=======
+>>>>>>> release/v1.17.2
 }
 
 impl State {
@@ -172,7 +204,10 @@ impl State {
         self.refresh_models_task = None;
         let api_url = OpenCodeLanguageModelProvider::api_url(cx);
         if self.api_key_state.key(&api_url).is_none() {
+<<<<<<< HEAD
             self.fetch_models_task = None;
+=======
+>>>>>>> release/v1.17.2
             cx.notify();
             return;
         }
@@ -181,7 +216,11 @@ impl State {
         let cache_path = self.cache_path.clone();
         let executor = cx.background_executor().clone();
         self.fetch_models_task = Some(cx.spawn(async move |this, cx| {
+<<<<<<< HEAD
             let cached_catalog = load_cached_catalog(fs.as_ref(), &cache_path).await;
+=======
+            let cached_catalog = load_cached_catalog(fs.clone(), &cache_path, &executor).await;
+>>>>>>> release/v1.17.2
             if let Ok(Some((catalog, _))) = &cached_catalog {
                 let results = catalog_results(Ok(catalog));
                 this.update(cx, |this, cx| {
@@ -206,6 +245,7 @@ impl State {
                 return;
             }
 
+<<<<<<< HEAD
             let catalog = fetch_model_catalog(http_client, executor).await;
             let results = catalog_results(catalog.as_ref().map(String::as_str));
             if results.iter().all(|(_, result)| result.is_ok())
@@ -214,6 +254,10 @@ impl State {
             {
                 log::warn!("Failed to cache OpenCode model catalog: {error:#}");
             }
+=======
+            let results =
+                refresh_catalog(http_client.as_ref(), &executor, fs.as_ref(), &cache_path).await;
+>>>>>>> release/v1.17.2
             this.update(cx, |this, cx| {
                 apply_discovery_results(
                     &mut this.discovered_models,
@@ -233,6 +277,7 @@ impl State {
         self.refresh_models_task = Some(cx.spawn(async move |this, cx| {
             loop {
                 executor.timer(MODEL_CATALOG_REFRESH_INTERVAL).await;
+<<<<<<< HEAD
                 let catalog = fetch_model_catalog(http_client.clone(), executor.clone()).await;
                 let results = catalog_results(catalog.as_ref().map(String::as_str));
                 if results.iter().all(|(_, result)| result.is_ok())
@@ -242,6 +287,11 @@ impl State {
                 {
                     log::warn!("Failed to cache OpenCode model catalog: {error:#}");
                 }
+=======
+                let results =
+                    refresh_catalog(http_client.as_ref(), &executor, fs.as_ref(), &cache_path)
+                        .await;
+>>>>>>> release/v1.17.2
                 if this
                     .update(cx, |this, cx| {
                         apply_discovery_results(
@@ -277,6 +327,7 @@ fn catalog_results(
     })
 }
 
+<<<<<<< HEAD
 async fn load_cached_catalog(fs: &dyn Fs, path: &Path) -> Result<Option<(String, bool)>> {
     let Some(metadata) = fs.metadata(path).await? else {
         return Ok(None);
@@ -288,17 +339,35 @@ async fn load_cached_catalog(fs: &dyn Fs, path: &Path) -> Result<Option<(String,
     let is_fresh = SystemTime::now()
         .duration_since(metadata.mtime.timestamp_for_user())
         .is_ok_and(|age| age < MODEL_CATALOG_DISK_FRESHNESS);
+=======
+async fn load_cached_catalog(
+    fs: Arc<dyn Fs>,
+    path: &Path,
+    executor: &BackgroundExecutor,
+) -> Result<Option<(String, bool)>> {
+    let Some((catalog, is_fresh)) = model_catalog_cache::load_cached(fs, path, executor).await?
+    else {
+        return Ok(None);
+    };
+    for subscription in [OpenCodeSubscription::Zen, OpenCodeSubscription::Go] {
+        parse_discovered_models(&catalog, subscription)?;
+    }
+>>>>>>> release/v1.17.2
     Ok(Some((catalog, is_fresh)))
 }
 
 async fn store_cached_catalog(fs: &dyn Fs, path: PathBuf, catalog: String) -> Result<()> {
     let mut catalog = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&catalog)?;
     catalog.retain(|provider, _| matches!(provider.as_str(), "opencode" | "opencode-go"));
+<<<<<<< HEAD
     if let Some(parent) = path.parent() {
         fs.create_dir(parent).await?;
     }
     fs.atomic_write(path, serde_json::to_string(&catalog)?)
         .await
+=======
+    model_catalog_cache::store_cached(fs, path, serde_json::to_string(&catalog)?).await
+>>>>>>> release/v1.17.2
 }
 
 fn apply_discovery_results(
@@ -480,6 +549,17 @@ impl OpenCodeLanguageModelProvider {
         self.state.read_with(cx, |state, cx| {
             let api_url = OpenCodeLanguageModelProvider::api_url(cx);
             state.api_key_state.key(&api_url)
+<<<<<<< HEAD
+=======
+        })
+    }
+
+    fn custom_headers(&self, cx: &AsyncApp) -> CustomHeaders {
+        self.state.read_with(cx, |_, cx| {
+            OpenCodeLanguageModelProvider::settings(cx)
+                .custom_headers
+                .clone()
+>>>>>>> release/v1.17.2
         })
     }
 
@@ -715,6 +795,11 @@ impl LanguageModelProvider for OpenCodeLanguageModelProvider {
         self.state.update(cx, |state, cx| state.authenticate(cx))
     }
 
+    fn refresh_models(&self, cx: &mut App) {
+        self.state
+            .update(cx, |state, cx| state.restart_fetch_models_task(cx));
+    }
+
     fn settings_view(&self, _cx: &mut App) -> Option<ProviderSettingsView> {
         let state = self.state.clone();
         Some(ProviderSettingsView::SubPage(
@@ -749,6 +834,7 @@ impl LanguageModelClient for OpenCodeLanguageModelProvider {
         });
         let extra_headers = self.custom_headers(cx);
 
+<<<<<<< HEAD
         match config.model.protocol() {
             ApiProtocol::Anthropic => {
                 let mode = if config.supports_thinking && request.thinking_allowed {
@@ -899,7 +985,178 @@ impl LanguageModelClient for OpenCodeLanguageModelProvider {
                 .boxed()
             }
         }
+=======
+        let api_url = self.base_api_url(&config, subscription, cx);
+        let api_key = self.current_api_key(cx);
+        let executor = cx.background_executor().clone();
+        let stream_in_background = config.model.protocol() != ApiProtocol::Google;
+        async move {
+            let api_key = api_key.ok_or(LanguageModelCompletionError::NoApiKey {
+                provider: PROVIDER_NAME,
+            })?;
+            let stream = request_limiter
+                .stream(async move {
+                    opencode::completion::stream_completion(
+                        http_client.as_ref(),
+                        opencode::completion::CompletionConfig {
+                            model: &config,
+                            api_url: &api_url,
+                            api_key: &api_key,
+                            provider_id: PROVIDER_ID,
+                            provider_name: PROVIDER_NAME,
+                            custom_headers: &extra_headers,
+                        },
+                        request,
+                    )
+                    .await
+                })
+                .await?;
+            Ok(if stream_in_background {
+                language_model::stream_in_background(stream.boxed(), executor)
+            } else {
+                stream.boxed()
+            })
+        }
+        .boxed()
     }
+}
+
+struct InjectHeaderClient {
+    inner: Arc<dyn HttpClient>,
+    name: http::HeaderName,
+    value: http::HeaderValue,
+}
+
+impl HttpClient for InjectHeaderClient {
+    fn user_agent(&self) -> Option<&http::HeaderValue> {
+        self.inner.user_agent()
+    }
+
+    fn proxy(&self) -> Option<&http_client::Url> {
+        self.inner.proxy()
+    }
+
+    fn send(
+        &self,
+        mut req: http::Request<AsyncBody>,
+    ) -> futures::future::BoxFuture<'static, anyhow::Result<http::Response<AsyncBody>>> {
+        req.headers_mut()
+            .insert(self.name.clone(), self.value.clone());
+        self.inner.send(req)
+    }
+}
+
+// Standalone requests do not have a conversation ID, but OpenCode requires a
+// non-empty session header.
+fn opencode_session_header_value(thread_id: Option<&str>) -> http::HeaderValue {
+    thread_id
+        .filter(|thread_id| !thread_id.is_empty())
+        .and_then(|thread_id| http::HeaderValue::from_str(thread_id).ok())
+        .unwrap_or_else(|| http::HeaderValue::from(rand::random::<u64>()))
+}
+
+fn model_id(model: &opencode::Model, subscription: OpenCodeSubscription) -> String {
+    format!("{}/{}", subscription.id_prefix(), model.id())
+}
+
+fn language_model(model: &DiscoveredModel, subscription: OpenCodeSubscription) -> LanguageModel {
+    let DiscoveredModel {
+        model,
+        supports_images,
+        supports_thinking,
+    } = model;
+    let supported_effort_levels = model
+        .supported_reasoning_effort_levels()
+        .map(|levels| {
+            let levels = levels
+                .iter()
+                .copied()
+                .filter(|effort| *effort != ReasoningEffort::None)
+                .collect::<Vec<_>>();
+            if levels.is_empty() {
+                return Vec::new();
+            }
+            let default_index = if levels.contains(&ReasoningEffort::Max) {
+                [
+                    ReasoningEffort::High,
+                    ReasoningEffort::Medium,
+                    ReasoningEffort::Low,
+                    ReasoningEffort::Minimal,
+                ]
+                .into_iter()
+                .find_map(|effort| levels.iter().position(|level| *level == effort))
+                .unwrap_or(levels.len() - 1)
+            } else {
+                levels.len() - 1
+            };
+            levels
+                .into_iter()
+                .enumerate()
+                .map(|(i, effort)| {
+                    let (name, value) = reasoning_effort_display(effort);
+                    LanguageModelEffortLevel {
+                        name: name.into(),
+                        value: value.into(),
+                        is_default: i == default_index,
+                        supports_disabling_thinking: None,
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    LanguageModel {
+        supports_tools: model.supports_tools(),
+        supports_images: *supports_images,
+        supports_thinking: *supports_thinking,
+        supports_disabling_thinking: model
+            .supported_reasoning_effort_levels()
+            .is_some_and(|levels| levels.contains(&ReasoningEffort::None)),
+        supported_effort_levels: supported_effort_levels.into(),
+        tool_choice_support: LanguageModelToolChoiceSupport {
+            auto: true,
+            any: true,
+            // Google models don't support None tool choice
+            none: model.protocol() != ApiProtocol::Google,
+        },
+        max_output_tokens: model.max_output_tokens(),
+        ..LanguageModel::new(
+            LanguageModelId::from(model_id(model, subscription)),
+            LanguageModelName::from(format!(
+                "{}: {}",
+                subscription.display_name(),
+                model.display_name()
+            )),
+            PROVIDER_ID,
+            PROVIDER_NAME,
+            format!("opencode/{}/{}", subscription.id_prefix(), model.id()),
+            model.max_token_count(),
+        )
+    }
+}
+
+fn parse_discovered_models(
+    rich_catalog: &str,
+    subscription: OpenCodeSubscription,
+) -> Result<Vec<DiscoveredModel>> {
+    opencode::catalog::parse_model_catalog(rich_catalog, subscription, None)
+}
+
+async fn refresh_catalog(
+    client: &dyn HttpClient,
+    executor: &BackgroundExecutor,
+    fs: &dyn Fs,
+    path: &Path,
+) -> [(OpenCodeSubscription, Result<Vec<DiscoveredModel>>); 2] {
+    let catalog = model_catalog_cache::fetch(client, executor, RICH_MODEL_CATALOG_URL).await;
+    let results = catalog_results(catalog.as_ref().map(String::as_str));
+    if results.iter().all(|(_, result)| result.is_ok())
+        && let Ok(catalog) = catalog
+        && let Err(error) = store_cached_catalog(fs, path.to_path_buf(), catalog).await
+    {
+        log::warn!("Failed to cache OpenCode model catalog: {error:#}");
+>>>>>>> release/v1.17.2
+    }
+    results
 }
 
 struct InjectHeaderClient {
@@ -1446,6 +1703,10 @@ mod tests {
     use http_client::{FakeHttpClient, Response};
     use language_model::{LanguageModelRequestMessage, MessageContent, Role};
     use parking_lot::Mutex;
+<<<<<<< HEAD
+=======
+    use std::time::SystemTime;
+>>>>>>> release/v1.17.2
 
     fn test_catalog() -> &'static str {
         r#"{
@@ -1585,10 +1846,18 @@ mod tests {
             .await
             .unwrap();
 
+<<<<<<< HEAD
         let (catalog, is_fresh) = load_cached_catalog(fs.as_ref(), &cache_path)
             .await
             .unwrap()
             .unwrap();
+=======
+        let (catalog, is_fresh) =
+            load_cached_catalog(fs.clone(), &cache_path, &cx.background_executor)
+                .await
+                .unwrap()
+                .unwrap();
+>>>>>>> release/v1.17.2
 
         assert!(is_fresh);
         assert_eq!(catalog, test_catalog());
@@ -1602,7 +1871,15 @@ mod tests {
             .await
             .unwrap();
 
+<<<<<<< HEAD
         assert!(load_cached_catalog(fs.as_ref(), &cache_path).await.is_err());
+=======
+        assert!(
+            load_cached_catalog(fs.clone(), &cache_path, &cx.background_executor)
+                .await
+                .is_err()
+        );
+>>>>>>> release/v1.17.2
         assert_eq!(fs.load(&cache_path).await.unwrap(), "not json");
     }
 
@@ -1833,6 +2110,53 @@ mod tests {
     }
 
     #[test]
+<<<<<<< HEAD
+=======
+    fn test_discovery_inherits_transport_unless_model_overrides_it() -> Result<()> {
+        for (model_provider, expected_protocol) in [
+            (serde_json::Value::Null, ApiProtocol::OpenAiChat),
+            (
+                serde_json::json!({"api": "https://opencode.ai/inference/openai/v1"}),
+                ApiProtocol::OpenAiChat,
+            ),
+            (
+                serde_json::json!({"npm": "@ai-sdk/anthropic"}),
+                ApiProtocol::Anthropic,
+            ),
+        ] {
+            let provider = serde_json::json!({
+                "npm": "@ai-sdk/openai-compatible",
+                "models": {
+                    "model": {
+                        "id": "model",
+                        "name": "Model",
+                        "tool_call": true,
+                        "modalities": {"output": ["text"]},
+                        "limit": {"context": 1000},
+                        "provider": model_provider,
+                    },
+                },
+            });
+            let catalog = serde_json::json!({
+                "opencode": provider,
+                "opencode-go": provider,
+            })
+            .to_string();
+            for subscription in [OpenCodeSubscription::Zen, OpenCodeSubscription::Go] {
+                let models = parse_discovered_models(&catalog, subscription)?;
+                assert_eq!(models.len(), 1, "{subscription:?}: {model_provider}");
+                assert_eq!(
+                    models[0].model.protocol(),
+                    expected_protocol,
+                    "{subscription:?}: {model_provider}",
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+>>>>>>> release/v1.17.2
     fn test_parse_discovered_models_uses_catalog_entries_directly() {
         let models = parse_discovered_models(
             r#"{

@@ -12,9 +12,12 @@ workspace = true
 path = "src/install_cli.rs"
 test = false
 doctest = false
+<<<<<<< HEAD
 
 [features]
 test-support = []
+=======
+>>>>>>> release/v1.17.2
 
 [dependencies]
 anyhow.workspace = true

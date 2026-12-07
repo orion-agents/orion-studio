@@ -1,9 +1,14 @@
+<<<<<<< HEAD
 use crate::{AcpThread, ElicitationStore};
 use agent_client_protocol::schema::{MaybeUndefined, v1 as acp_v1, v2 as acp_v2};
+=======
+use crate::{AcpThread, ElicitationStore, ReceiptSubmission};
+use agent_client_protocol::{schema::MaybeUndefined, v1::schema as acp_v1, v2::schema as acp_v2};
+>>>>>>> release/v1.17.2
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use collections::{HashMap, HashSet, IndexMap};
-use gpui::{Entity, SharedString, Task};
+use gpui::{Context, Entity, SharedString, Task};
 use language_model::DisabledReason;
 use project::{AgentId, Project};
 use serde::{Deserialize, Serialize};
@@ -20,6 +25,10 @@ pub struct ClientUserMessageId(SharedString);
 impl ClientUserMessageId {
     pub fn new() -> Self {
         Self(Uuid::new_v4().to_string().into())
+    }
+
+    pub fn message_id(&self) -> acp_v2::MessageId {
+        acp_v2::MessageId::new(self.0.as_ref())
     }
 }
 
@@ -88,6 +97,13 @@ pub fn build_terminal_auth_task(
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AgentDescriptionFormat {
+    #[default]
+    PlainText,
+    Markdown,
+}
+
 pub trait AgentConnection {
     fn agent_id(&self) -> AgentId;
 
@@ -96,6 +112,16 @@ pub trait AgentConnection {
     fn agent_version(&self) -> Option<SharedString> {
         None
     }
+
+    /// Native and v1 descriptions remain literal after conversion to v2 schema types.
+    fn description_format(&self) -> AgentDescriptionFormat {
+        AgentDescriptionFormat::PlainText
+    }
+
+    /// Initiate shutdown of connection-owned resources when their shared UI owner ends.
+    /// This is independent of session close and may leave retained models alive.
+    /// It does not wait for process exit or a complete protocol drain.
+    fn shutdown(&self) {}
 
     fn new_session(
         self: Rc<Self>,
@@ -112,7 +138,11 @@ pub trait AgentConnection {
     /// Load an existing session by ID.
     fn load_session(
         self: Rc<Self>,
+<<<<<<< HEAD
         _session_id: acp_v1::SessionId,
+=======
+        _session_id: acp_v2::SessionId,
+>>>>>>> release/v1.17.2
         _project: Entity<Project>,
         _work_dirs: PathList,
         _title: Option<SharedString>,
@@ -121,15 +151,39 @@ pub trait AgentConnection {
         Task::ready(Err(anyhow::Error::msg("Loading sessions is not supported")))
     }
 
-    /// Whether this agent supports closing existing sessions.
+    /// Whether this agent supports explicitly closing existing sessions.
     fn supports_close_session(&self) -> bool {
         false
     }
 
-    /// Close an existing session. Allows the agent to free the session from memory.
+    /// Whether subagents follow the ACP subagents RFD on this connection: they are discovered
+    /// only through their parent's announcements, and must never be loaded or resumed.
+    fn announces_subagents(&self) -> bool {
+        false
+    }
+
+    /// Whether cancelling a session's work answers its pending permission requests with
+    /// `cancelled` locally instead of waiting for the agent to cancel them.
+    fn answers_permission_requests_on_cancel(&self) -> bool {
+        true
+    }
+
+    /// Whether conversation teardown should invoke `close_session`.
+    /// The default preserves existing UI cleanup; backend-owned release hooks are separate.
+    /// Autonomous backends can opt out without disabling explicit close support.
+    fn should_close_sessions_on_release(&self) -> bool {
+        self.supports_close_session()
+    }
+
+    /// Close an existing session and free its resources. This may cancel remote work;
+    /// automatic cleanup must also respect `should_close_sessions_on_release`.
     fn close_session(
         self: Rc<Self>,
+<<<<<<< HEAD
         _session_id: &acp_v1::SessionId,
+=======
+        _session_id: &acp_v2::SessionId,
+>>>>>>> release/v1.17.2
         _cx: &mut App,
     ) -> Task<Result<()>> {
         Task::ready(Err(anyhow::Error::msg("Closing sessions is not supported")))
@@ -143,7 +197,11 @@ pub trait AgentConnection {
     /// Resume an existing session by ID without replaying previous messages.
     fn resume_session(
         self: Rc<Self>,
+<<<<<<< HEAD
         _session_id: acp_v1::SessionId,
+=======
+        _session_id: acp_v2::SessionId,
+>>>>>>> release/v1.17.2
         _project: Entity<Project>,
         _work_dirs: PathList,
         _title: Option<SharedString>,
@@ -165,6 +223,16 @@ pub trait AgentConnection {
     }
 
     fn auth_methods(&self) -> &[acp_v2::AuthMethod];
+<<<<<<< HEAD
+=======
+
+    /// A snapshot belongs to the live process, not to a session or a saved agent configuration.
+    fn auth_status(&self) -> Option<watch::Receiver<Option<acp_v2::AuthStatusResponse>>> {
+        None
+    }
+
+    fn refresh_auth_status(&self, _cx: &App) {}
+>>>>>>> release/v1.17.2
 
     fn terminal_auth_task(
         &self,
@@ -192,9 +260,17 @@ pub trait AgentConnection {
         None
     }
 
+<<<<<<< HEAD
     fn receipt_submissions(
         &self,
         _session_id: &acp_v1::SessionId,
+=======
+    /// Selected during thread construction, before backend registration may be complete.
+    /// Validate the submitting owner when publishing, not when selecting this capability.
+    fn receipt_submissions(
+        &self,
+        _session_id: &acp_v2::SessionId,
+>>>>>>> release/v1.17.2
         _cx: &App,
     ) -> Option<Rc<dyn ReceiptSessionSubmissions>> {
         None
@@ -206,6 +282,7 @@ pub trait AgentConnection {
         Ok(())
     }
 
+<<<<<<< HEAD
     /// This completion-based path retains a legacy response; receipt transports
     /// acknowledge acceptance separately through `receipt_submissions`.
     fn prompt(
@@ -217,12 +294,60 @@ pub trait AgentConnection {
     fn retry(
         &self,
         _session_id: &acp_v1::SessionId,
+=======
+    /// Receipt transports acknowledge acceptance through `receipt_submissions`
+    /// instead of implementing this completion-based path.
+    fn prompt(
+        &self,
+        _params: acp_v2::PromptRequest,
+        _cx: &mut App,
+    ) -> Task<Result<acp_v1::PromptResponse>> {
+        Task::ready(Err(anyhow::anyhow!(
+            "This agent does not support completion-based prompts"
+        )))
+    }
+
+    fn retry(
+        &self,
+        _session_id: &acp_v2::SessionId,
+>>>>>>> release/v1.17.2
         _cx: &App,
     ) -> Option<Rc<dyn AgentSessionRetry>> {
         None
     }
 
+<<<<<<< HEAD
     fn cancel(&self, session_id: &acp_v1::SessionId, cx: &mut App);
+=======
+    /// Requests cancellation; success does not establish that execution stopped.
+    fn cancel(&self, session_id: &acp_v2::SessionId, cx: &mut App) -> Result<()>;
+
+    /// Asks the agent to stop one tool call. Success means the agent accepted the request;
+    /// the tool call's own updates report when it stops.
+    fn cancel_tool_call(
+        &self,
+        _session_id: &acp_v2::SessionId,
+        _tool_call_id: &acp_v2::ToolCallId,
+        _cx: &mut App,
+    ) -> Task<Result<()>> {
+        Task::ready(Err(anyhow::anyhow!(
+            "Cancelling tool calls is not supported"
+        )))
+    }
+
+    /// Asks the agent to stop one terminal's process. Success means the agent accepted the
+    /// request; the terminal's exit status reports when it stops.
+    fn cancel_terminal(
+        &self,
+        _session_id: &acp_v2::SessionId,
+        _terminal_id: &acp_v2::TerminalId,
+        _cx: &mut App,
+    ) -> Task<Result<()>> {
+        Task::ready(Err(anyhow::anyhow!(
+            "Cancelling terminals is not supported"
+        )))
+    }
+>>>>>>> release/v1.17.2
 
     /// Request-scoped elicitations are connection-level because they can arrive before a session
     /// thread exists. Session-scoped elicitations stay in the thread timeline, but use
@@ -233,17 +358,29 @@ pub trait AgentConnection {
 
     fn truncate(
         &self,
+<<<<<<< HEAD
         _session_id: &acp_v1::SessionId,
+=======
+        _session_id: &acp_v2::SessionId,
+>>>>>>> release/v1.17.2
         _cx: &App,
     ) -> Option<Rc<dyn AgentSessionTruncate>> {
         None
     }
 
+    /// Returns the title the agent persisted, since it may normalize the supplied title.
     fn set_title(
         &self,
+<<<<<<< HEAD
         _session_id: &acp_v1::SessionId,
         _cx: &App,
     ) -> Option<Rc<dyn AgentSessionSetTitle>> {
+=======
+        _session_id: &acp_v2::SessionId,
+        _title: SharedString,
+        _cx: &mut App,
+    ) -> Option<Task<Result<SharedString>>> {
+>>>>>>> release/v1.17.2
         None
     }
 
@@ -253,7 +390,11 @@ pub trait AgentConnection {
     /// This allows sharing the selector in UI components.
     fn model_selector(
         &self,
+<<<<<<< HEAD
         _session_id: &acp_v1::SessionId,
+=======
+        _session_id: &acp_v2::SessionId,
+>>>>>>> release/v1.17.2
     ) -> Option<Rc<dyn AgentModelSelector>> {
         None
     }
@@ -264,7 +405,11 @@ pub trait AgentConnection {
 
     fn session_modes(
         &self,
+<<<<<<< HEAD
         _session_id: &acp_v1::SessionId,
+=======
+        _session_id: &acp_v2::SessionId,
+>>>>>>> release/v1.17.2
         _cx: &App,
     ) -> Option<Rc<dyn AgentSessionModes>> {
         None
@@ -272,7 +417,11 @@ pub trait AgentConnection {
 
     fn session_config_options(
         &self,
+<<<<<<< HEAD
         _session_id: &acp_v1::SessionId,
+=======
+        _session_id: &acp_v2::SessionId,
+>>>>>>> release/v1.17.2
         _cx: &App,
     ) -> Option<Rc<dyn AgentSessionConfigOptions>> {
         None
@@ -311,19 +460,44 @@ pub trait AgentSessionClientUserMessageIds {
 /// A session-bound prompt transport whose response acknowledges acceptance, not completion.
 /// Implementations must report foreground state separately through `AcpThread::update_session_state`.
 pub trait ReceiptSessionSubmissions {
+<<<<<<< HEAD
     fn prompt(
         &self,
         content: Vec<acp_v2::ContentBlock>,
         cx: &mut App,
     ) -> Task<Result<acp_v2::PromptResponse>>;
+=======
+    /// Transport loss must carry [`crate::SubmissionDisconnected`] (which may be
+    /// added as error context) rather than claiming that the agent rejected insertion.
+    /// The owner context binds publication even when capability selection preceded registration.
+    fn submit(
+        &self,
+        content: Vec<acp_v2::ContentBlock>,
+        cx: &mut Context<AcpThread>,
+    ) -> ReceiptSubmission;
+
+    fn supports_retry(&self) -> bool {
+        false
+    }
+
+    fn retry(&self, _cx: &mut Context<AcpThread>) -> ReceiptSubmission {
+        Task::ready(Err(anyhow::anyhow!(
+            "Receipt-driven retry is not supported"
+        )))
+        .into()
+    }
+>>>>>>> release/v1.17.2
 }
 
 pub trait AgentSessionRetry {
     fn run(&self, cx: &mut App) -> Task<Result<acp_v1::PromptResponse>>;
+<<<<<<< HEAD
 }
 
 pub trait AgentSessionSetTitle {
     fn run(&self, title: SharedString, cx: &mut App) -> Task<Result<()>>;
+=======
+>>>>>>> release/v1.17.2
 }
 
 pub trait AgentTelemetry {
@@ -331,22 +505,46 @@ pub trait AgentTelemetry {
     /// storage with telemetry events.
     fn thread_data(
         &self,
+<<<<<<< HEAD
         session_id: &acp_v1::SessionId,
+=======
+        session_id: &acp_v2::SessionId,
+>>>>>>> release/v1.17.2
         cx: &mut App,
     ) -> Task<Result<serde_json::Value>>;
 }
 
 pub trait AgentSessionModes {
+<<<<<<< HEAD
     fn current_mode(&self) -> acp_v1::SessionModeId;
 
     fn all_modes(&self) -> Vec<acp_v1::SessionMode>;
 
     fn set_mode(&self, mode: acp_v1::SessionModeId, cx: &mut App) -> Task<Result<()>>;
+=======
+    fn current_mode(&self) -> acp_v2::SessionConfigValueId;
+
+    fn all_modes(&self) -> Vec<acp_v2::SessionConfigSelectOption>;
+
+    fn set_mode(&self, mode: acp_v2::SessionConfigValueId, cx: &mut App) -> Task<Result<()>>;
+>>>>>>> release/v1.17.2
 }
 
 pub trait AgentSessionConfigOptions {
     /// Get all current config options with their state
     fn config_options(&self) -> Vec<acp_v2::SessionConfigOption>;
+<<<<<<< HEAD
+=======
+
+    fn description_format(&self) -> AgentDescriptionFormat {
+        AgentDescriptionFormat::PlainText
+    }
+
+    /// Agent-owned sessions may report configuration without allowing the client to change it.
+    fn is_read_only(&self) -> bool {
+        false
+    }
+>>>>>>> release/v1.17.2
 
     /// Set a config option value
     /// Returns the full updated list of config options
@@ -368,14 +566,22 @@ pub trait AgentSessionConfigOptions {
 pub struct AgentSessionListRequest {
     pub cwd: Option<PathBuf>,
     pub cursor: Option<String>,
+<<<<<<< HEAD
     pub meta: Option<acp_v1::Meta>,
+=======
+    pub meta: Option<acp_v2::Meta>,
+>>>>>>> release/v1.17.2
 }
 
 #[derive(Debug, Clone)]
 pub struct AgentSessionListResponse {
     pub sessions: Vec<AgentSessionInfo>,
     pub next_cursor: Option<String>,
+<<<<<<< HEAD
     pub meta: Option<acp_v1::Meta>,
+=======
+    pub meta: Option<acp_v2::Meta>,
+>>>>>>> release/v1.17.2
 }
 
 impl AgentSessionListResponse {
@@ -390,7 +596,11 @@ impl AgentSessionListResponse {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AgentSessionInfo {
+<<<<<<< HEAD
     pub session_id: acp_v1::SessionId,
+=======
+    pub session_id: acp_v2::SessionId,
+>>>>>>> release/v1.17.2
     pub work_dirs: Option<PathList>,
     pub title: Option<SharedString>,
     pub updated_at: Option<DateTime<Utc>>,
@@ -399,7 +609,11 @@ pub struct AgentSessionInfo {
 }
 
 impl AgentSessionInfo {
+<<<<<<< HEAD
     pub fn new(session_id: impl Into<acp_v1::SessionId>) -> Self {
+=======
+    pub fn new(session_id: impl Into<acp_v2::SessionId>) -> Self {
+>>>>>>> release/v1.17.2
         Self {
             session_id: session_id.into(),
             work_dirs: None,
@@ -410,15 +624,40 @@ impl AgentSessionInfo {
         }
     }
 
+<<<<<<< HEAD
     pub fn apply_update(&mut self, update: acp_v2::SessionInfoUpdate) -> bool {
         let mut changed = false;
         if !update.title.is_undefined() {
             let title = update.title.take().map(SharedString::from);
+=======
+    pub fn apply_update(&mut self, update: impl Into<AgentSessionInfoUpdate>) -> bool {
+        let (title, updated_at, metadata) = match update.into() {
+            AgentSessionInfoUpdate::V1(update) => (
+                update.title,
+                update.updated_at,
+                crate::MetadataUpdate::V1(
+                    update.meta.map(MaybeUndefined::Value).unwrap_or_default(),
+                ),
+            ),
+            AgentSessionInfoUpdate::V2(update) => (
+                update.title,
+                update.updated_at,
+                crate::MetadataUpdate::V2(update.meta),
+            ),
+        };
+        let mut changed = false;
+        if !title.is_undefined() {
+            let title = title.take().map(SharedString::from);
+>>>>>>> release/v1.17.2
             changed |= self.title != title;
             self.title = title;
         }
 
+<<<<<<< HEAD
         let updated_at = match update.updated_at {
+=======
+        let updated_at = match updated_at {
+>>>>>>> release/v1.17.2
             MaybeUndefined::Undefined => None,
             MaybeUndefined::Null => Some(None),
             MaybeUndefined::Value(updated_at) => match DateTime::parse_from_rfc3339(&updated_at) {
@@ -434,15 +673,20 @@ impl AgentSessionInfo {
             self.updated_at = updated_at;
         }
 
+<<<<<<< HEAD
         if !update.meta.is_undefined() {
             let meta = update.meta.take();
             changed |= self.meta != meta;
             self.meta = meta;
         }
+=======
+        changed |= metadata.apply(&mut self.meta);
+>>>>>>> release/v1.17.2
         changed
     }
 }
 
+<<<<<<< HEAD
 pub fn session_info_update_from_v1(update: acp_v1::SessionInfoUpdate) -> acp_v2::SessionInfoUpdate {
     let mut converted = acp_v2::SessionInfoUpdate::new()
         .title(update.title)
@@ -451,14 +695,47 @@ pub fn session_info_update_from_v1(update: acp_v1::SessionInfoUpdate) -> acp_v2:
         converted = converted.meta(meta);
     }
     converted
+=======
+/// Retains wire provenance because v1 metadata replaces while v2 metadata patches.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AgentSessionInfoUpdate {
+    V1(acp_v1::SessionInfoUpdate),
+    V2(acp_v2::SessionInfoUpdate),
+}
+
+impl AgentSessionInfoUpdate {
+    pub(crate) fn has_title(&self) -> bool {
+        match self {
+            Self::V1(update) => !update.title.is_undefined(),
+            Self::V2(update) => !update.title.is_undefined(),
+        }
+    }
+}
+
+impl From<acp_v1::SessionInfoUpdate> for AgentSessionInfoUpdate {
+    fn from(update: acp_v1::SessionInfoUpdate) -> Self {
+        Self::V1(update)
+    }
+}
+
+impl From<acp_v2::SessionInfoUpdate> for AgentSessionInfoUpdate {
+    fn from(update: acp_v2::SessionInfoUpdate) -> Self {
+        Self::V2(update)
+    }
+>>>>>>> release/v1.17.2
 }
 
 #[derive(Debug, Clone)]
 pub enum SessionListUpdate {
     Refresh,
     SessionInfo {
+<<<<<<< HEAD
         session_id: acp_v1::SessionId,
         update: acp_v2::SessionInfoUpdate,
+=======
+        session_id: acp_v2::SessionId,
+        update: AgentSessionInfoUpdate,
+>>>>>>> release/v1.17.2
     },
 }
 
@@ -473,7 +750,11 @@ pub trait AgentSessionList {
         false
     }
 
+<<<<<<< HEAD
     fn delete_session(&self, _session_id: &acp_v1::SessionId, _cx: &mut App) -> Task<Result<()>> {
+=======
+    fn delete_session(&self, _session_id: &acp_v2::SessionId, _cx: &mut App) -> Task<Result<()>> {
+>>>>>>> release/v1.17.2
         Task::ready(Err(anyhow::anyhow!("delete_session not supported")))
     }
 
@@ -496,6 +777,42 @@ impl dyn AgentSessionList {
     }
 }
 
+/// Read protocol fields without replacing the concrete SDK error or its context chain.
+#[derive(Clone, Copy)]
+pub struct ProtocolErrorInfo<'a> {
+    pub code: i32,
+    pub message: &'a str,
+    pub data: Option<&'a serde_json::Value>,
+}
+
+impl<'a> ProtocolErrorInfo<'a> {
+    pub fn from_error(error: &'a anyhow::Error) -> Option<Self> {
+        if let Some(error) = error.downcast_ref::<agent_client_protocol::Error>() {
+            return Some(Self {
+                code: error.code.into(),
+                message: &error.message,
+                data: error.data.as_ref(),
+            });
+        }
+        if let Some(error) = error.downcast_ref::<acp_v1::Error>() {
+            return Some(Self {
+                code: error.code.into(),
+                message: &error.message,
+                data: error.data.as_ref(),
+            });
+        }
+        error.downcast_ref::<acp_v2::Error>().map(|error| Self {
+            code: error.code.into(),
+            message: &error.message,
+            data: error.data.as_ref(),
+        })
+    }
+
+    pub fn is_auth_required(&self) -> bool {
+        self.code == i32::from(acp_v2::ErrorCode::AuthRequired)
+    }
+}
+
 #[derive(Debug)]
 pub struct AuthRequired {
     pub description: Option<String>,
@@ -509,6 +826,19 @@ impl AuthRequired {
     pub fn with_description(mut self, description: String) -> Self {
         self.description = Some(description);
         self
+    }
+
+    pub fn from_error(error: &anyhow::Error) -> Option<Self> {
+        if let Some(error) = error.downcast_ref::<Self>() {
+            return Some(Self {
+                description: error.description.clone(),
+            });
+        }
+        let error = ProtocolErrorInfo::from_error(error)?;
+        error.is_auth_required().then(|| Self {
+            description: (error.message != acp_v2::ErrorCode::AuthRequired.to_string())
+                .then(|| error.message.to_owned()),
+        })
     }
 }
 
@@ -541,6 +871,11 @@ pub trait AgentModelSelector: 'static {
     /// # Returns
     /// A task resolving to `Ok(())` on success or an error.
     fn select_model(&self, model_id: AgentModelId, cx: &mut App) -> Task<Result<()>>;
+
+    /// Makes the session thread-only: from then on, the models selected in it
+    /// are no longer saved as the user's default. Agents that never save one
+    /// have nothing to do.
+    fn mark_thread_only(&self, _cx: &mut App) {}
 
     /// Retrieves the currently selected model for a specific session (thread).
     ///
@@ -606,16 +941,17 @@ impl AgentModelList {
             AgentModelList::Grouped(groups) => groups.is_empty(),
         }
     }
-
-    pub fn is_flat(&self) -> bool {
-        matches!(self, AgentModelList::Flat(_))
-    }
 }
 
 #[derive(Debug, Clone)]
 pub struct PermissionOptionChoice {
+<<<<<<< HEAD
     pub allow: acp_v1::PermissionOption,
     pub deny: acp_v1::PermissionOption,
+=======
+    pub allow: acp_v2::PermissionOption,
+    pub deny: acp_v2::PermissionOption,
+>>>>>>> release/v1.17.2
     pub sub_patterns: Vec<String>,
 }
 
@@ -639,7 +975,8 @@ impl PermissionOptionChoice {
             None
         };
 
-        crate::SelectedPermissionOutcome::new(option.option_id.clone(), option.kind).params(params)
+        crate::SelectedPermissionOutcome::new(option.option_id.clone(), option.kind.clone())
+            .params(params)
     }
 }
 
@@ -656,7 +993,11 @@ pub struct PermissionPattern {
 
 #[derive(Debug, Clone)]
 pub enum PermissionOptions {
+<<<<<<< HEAD
     Flat(Vec<acp_v1::PermissionOption>),
+=======
+    Flat(Vec<acp_v2::PermissionOption>),
+>>>>>>> release/v1.17.2
     Dropdown(Vec<PermissionOptionChoice>),
     DropdownWithPatterns {
         choices: Vec<PermissionOptionChoice>,
@@ -676,8 +1017,13 @@ impl PermissionOptions {
 
     pub fn option_for_id(
         &self,
+<<<<<<< HEAD
         id: &acp_v1::PermissionOptionId,
     ) -> Option<&acp_v1::PermissionOption> {
+=======
+        id: &acp_v2::PermissionOptionId,
+    ) -> Option<&acp_v2::PermissionOption> {
+>>>>>>> release/v1.17.2
         match self {
             Self::Flat(options) => options.iter().find(|option| &option.option_id == id),
             Self::Dropdown(choices) | Self::DropdownWithPatterns { choices, .. } => {
@@ -696,8 +1042,13 @@ impl PermissionOptions {
 
     pub fn first_option_of_kind(
         &self,
+<<<<<<< HEAD
         kind: acp_v1::PermissionOptionKind,
     ) -> Option<&acp_v1::PermissionOption> {
+=======
+        kind: acp_v2::PermissionOptionKind,
+    ) -> Option<&acp_v2::PermissionOption> {
+>>>>>>> release/v1.17.2
         match self {
             PermissionOptions::Flat(options) => options.iter().find(|option| option.kind == kind),
             PermissionOptions::Dropdown(options) => options.iter().find_map(|choice| {
@@ -723,6 +1074,7 @@ impl PermissionOptions {
         }
     }
 
+<<<<<<< HEAD
     pub fn allow_once_option_id(&self) -> Option<acp_v1::PermissionOptionId> {
         self.first_option_of_kind(acp_v1::PermissionOptionKind::AllowOnce)
             .map(|option| option.option_id.clone())
@@ -733,6 +1085,8 @@ impl PermissionOptions {
             .map(|option| option.option_id.clone())
     }
 
+=======
+>>>>>>> release/v1.17.2
     /// Build a `SelectedPermissionOutcome` for the `DropdownWithPatterns`
     /// variant when the user has checked specific pattern indices.
     ///
@@ -777,10 +1131,11 @@ impl PermissionOptions {
             &always_choice.deny
         };
 
-        let outcome = crate::SelectedPermissionOutcome::new(option.option_id.clone(), option.kind)
-            .params(Some(crate::SelectedPermissionParams::Terminal {
-                patterns: checked_patterns,
-            }));
+        let outcome =
+            crate::SelectedPermissionOutcome::new(option.option_id.clone(), option.kind.clone())
+                .params(Some(crate::SelectedPermissionParams::Terminal {
+                    patterns: checked_patterns,
+                }));
         Some(outcome)
     }
 }
@@ -798,9 +1153,9 @@ mod test_support {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use action_log::ActionLog;
-    use collections::HashMap;
+    use collections::{HashMap, VecDeque};
     use futures::{channel::oneshot, future::try_join_all};
-    use gpui::{AppContext as _, WeakEntity};
+    use gpui::{AppContext as _, Entity, WeakEntity};
     use parking_lot::Mutex;
 
     use crate::AuthorizationKind;
@@ -852,14 +1207,26 @@ mod test_support {
 
     #[derive(Clone)]
     pub struct StubAgentConnection {
+<<<<<<< HEAD
         sessions: Arc<Mutex<HashMap<acp_v1::SessionId, Session>>>,
         permission_requests: HashMap<acp_v1::ToolCallId, PermissionOptions>,
         next_prompt_updates: Arc<Mutex<Vec<acp_v1::SessionUpdate>>>,
         next_prompt_response: Arc<Mutex<Option<oneshot::Receiver<Result<acp_v1::PromptResponse>>>>>,
+=======
+        sessions: Arc<Mutex<HashMap<acp_v2::SessionId, Session>>>,
+        permission_requests: HashMap<acp_v2::ToolCallId, PermissionOptions>,
+        next_prompt_updates: Arc<Mutex<Vec<StubPromptUpdate>>>,
+        next_prompt_response: Arc<Mutex<Option<oneshot::Receiver<Result<acp_v1::PromptResponse>>>>>,
+        auth_methods: Vec<acp_v2::AuthMethod>,
+        description_format: AgentDescriptionFormat,
+        next_authenticate_response: Arc<Mutex<Option<oneshot::Receiver<Result<()>>>>>,
+        next_load_error: Arc<Mutex<Option<anyhow::Error>>>,
+>>>>>>> release/v1.17.2
         next_receipt_response:
             Arc<Mutex<Option<oneshot::Receiver<Result<acp_v2::PromptResponse>>>>>,
         receipt_prompt: Arc<Mutex<Option<Vec<acp_v2::ContentBlock>>>>,
         next_truncate: Arc<Mutex<Option<oneshot::Receiver<()>>>>,
+<<<<<<< HEAD
         set_title_calls: Arc<Mutex<Vec<(acp_v1::SessionId, SharedString)>>>,
         supports_receipt_submissions: bool,
         supports_retry: bool,
@@ -869,6 +1236,33 @@ mod test_support {
         agent_id: AgentId,
         telemetry_id: SharedString,
         prompt_capabilities_rx: watch::Receiver<acp_v2::PromptCapabilities>,
+=======
+        close_session_calls: Arc<Mutex<Vec<acp_v2::SessionId>>>,
+        next_close_responses: Arc<Mutex<VecDeque<oneshot::Receiver<Result<()>>>>>,
+        set_title_calls: Arc<Mutex<Vec<(acp_v2::SessionId, SharedString)>>>,
+        next_title_response: Arc<Mutex<Option<oneshot::Receiver<Result<SharedString>>>>>,
+        cancel_calls: Arc<Mutex<Vec<acp_v2::SessionId>>>,
+        shutdown_calls: Arc<AtomicUsize>,
+        next_cancel_error: Arc<Mutex<Option<anyhow::Error>>>,
+        supports_receipt_submissions: bool,
+        supports_retry: bool,
+        supports_load_session: bool,
+        supports_close_session: bool,
+        announces_subagents: bool,
+        close_sessions_on_release: bool,
+        supports_set_title: bool,
+        supports_truncate: bool,
+        agent_id: AgentId,
+        telemetry_id: SharedString,
+        prompt_capabilities_rx: watch::Receiver<acp_v2::PromptCapabilities>,
+    }
+
+    enum StubPromptUpdate {
+        Legacy(Box<acp_v1::SessionUpdate>),
+        Application(
+            Box<dyn FnOnce(&mut AcpThread, &mut gpui::Context<AcpThread>) -> Result<()> + Send>,
+        ),
+>>>>>>> release/v1.17.2
     }
 
     struct Session {
@@ -887,17 +1281,42 @@ mod test_support {
             Self {
                 next_prompt_updates: Default::default(),
                 next_prompt_response: Default::default(),
+<<<<<<< HEAD
                 next_receipt_response: Default::default(),
                 receipt_prompt: Default::default(),
                 next_truncate: Default::default(),
                 set_title_calls: Default::default(),
+=======
+                auth_methods: Vec::new(),
+                description_format: AgentDescriptionFormat::PlainText,
+                next_authenticate_response: Default::default(),
+                next_load_error: Default::default(),
+                next_receipt_response: Default::default(),
+                receipt_prompt: Default::default(),
+                next_truncate: Default::default(),
+                close_session_calls: Default::default(),
+                next_close_responses: Default::default(),
+                set_title_calls: Default::default(),
+                next_title_response: Default::default(),
+                cancel_calls: Default::default(),
+                shutdown_calls: Default::default(),
+                next_cancel_error: Default::default(),
+>>>>>>> release/v1.17.2
                 permission_requests: HashMap::default(),
                 sessions: Arc::default(),
                 supports_receipt_submissions: false,
                 supports_retry: false,
                 supports_load_session: false,
+<<<<<<< HEAD
                 supports_session_additional_directories: false,
                 supports_set_title: true,
+=======
+                supports_close_session: false,
+                announces_subagents: false,
+                close_sessions_on_release: true,
+                supports_set_title: true,
+                supports_truncate: true,
+>>>>>>> release/v1.17.2
                 agent_id: AgentId::new("stub"),
                 telemetry_id: "stub".into(),
                 prompt_capabilities_rx: watch::Receiver::constant(
@@ -909,8 +1328,126 @@ mod test_support {
             }
         }
 
+<<<<<<< HEAD
         pub fn set_next_prompt_updates(&self, updates: Vec<acp_v1::SessionUpdate>) {
             *self.next_prompt_updates.lock() = updates;
+=======
+        pub fn set_next_load_error(&self, error: anyhow::Error) {
+            *self.next_load_error.lock() = Some(error);
+        }
+
+        pub fn shutdown_calls(&self) -> usize {
+            self.shutdown_calls.load(Ordering::SeqCst)
+        }
+
+        pub fn set_next_prompt_updates(&self, updates: Vec<acp_v1::SessionUpdate>) {
+            *self.next_prompt_updates.lock() = updates
+                .into_iter()
+                .map(|update| StubPromptUpdate::Legacy(Box::new(update)))
+                .collect();
+        }
+
+        pub fn set_next_prompt_action(
+            &self,
+            update: impl FnOnce(&mut AcpThread, &mut gpui::Context<AcpThread>) -> Result<()>
+            + Send
+            + 'static,
+        ) {
+            *self.next_prompt_updates.lock() =
+                vec![StubPromptUpdate::Application(Box::new(update))];
+        }
+
+        pub fn defer_next_prompt_response(
+            &self,
+        ) -> oneshot::Sender<Result<acp_v1::PromptResponse>> {
+            let (sender, receiver) = oneshot::channel();
+            assert!(self.next_prompt_response.lock().replace(receiver).is_none());
+            sender
+        }
+
+        pub fn with_auth_methods(mut self, methods: Vec<acp_v2::AuthMethod>) -> Self {
+            self.auth_methods = methods;
+            self
+        }
+
+        pub fn with_description_format(mut self, format: AgentDescriptionFormat) -> Self {
+            self.description_format = format;
+            self
+        }
+
+        pub fn defer_next_authenticate_response(&self) -> oneshot::Sender<Result<()>> {
+            let (sender, receiver) = oneshot::channel();
+            assert!(
+                self.next_authenticate_response
+                    .lock()
+                    .replace(receiver)
+                    .is_none()
+            );
+            sender
+        }
+
+        pub fn defer_next_receipt_response(
+            &self,
+        ) -> oneshot::Sender<Result<acp_v2::PromptResponse>> {
+            let (sender, receiver) = oneshot::channel();
+            assert!(
+                self.next_receipt_response
+                    .lock()
+                    .replace(receiver)
+                    .is_none()
+            );
+            sender
+        }
+
+        pub fn take_receipt_prompt(&self) -> Option<Vec<acp_v2::ContentBlock>> {
+            self.receipt_prompt.lock().take()
+        }
+
+        pub fn take_set_title_calls(&self) -> Vec<(acp_v2::SessionId, SharedString)> {
+            std::mem::take(&mut *self.set_title_calls.lock())
+        }
+
+        pub fn defer_next_title_response(&self) -> oneshot::Sender<Result<SharedString>> {
+            let (sender, receiver) = oneshot::channel();
+            assert!(self.next_title_response.lock().replace(receiver).is_none());
+            sender
+        }
+
+        pub fn take_close_session_calls(&self) -> Vec<acp_v2::SessionId> {
+            std::mem::take(&mut *self.close_session_calls.lock())
+        }
+
+        pub fn defer_next_close_response(&self) -> oneshot::Sender<Result<()>> {
+            let (sender, receiver) = oneshot::channel();
+            self.next_close_responses.lock().push_back(receiver);
+            sender
+        }
+
+        /// Makes a session this connection did not create, such as an ACP subagent, known to
+        /// it, as a real connection knows the subagents it announced.
+        pub fn track_session(&self, thread: &Entity<AcpThread>, cx: &App) {
+            self.sessions.lock().insert(
+                thread.read(cx).session_id().clone(),
+                Session {
+                    thread: thread.downgrade(),
+                    response_tx: None,
+                },
+            );
+        }
+
+        pub fn take_cancel_calls(&self) -> Vec<acp_v2::SessionId> {
+            std::mem::take(&mut *self.cancel_calls.lock())
+        }
+
+        pub fn set_next_cancel_error(&self, error: anyhow::Error) {
+            assert!(self.next_cancel_error.lock().replace(error).is_none());
+        }
+
+        pub fn defer_next_truncate(&self) -> oneshot::Sender<()> {
+            let (sender, receiver) = oneshot::channel();
+            assert!(self.next_truncate.lock().replace(receiver).is_none());
+            sender
+>>>>>>> release/v1.17.2
         }
 
         pub fn defer_next_prompt_response(
@@ -950,7 +1487,11 @@ mod test_support {
 
         pub fn with_permission_requests(
             mut self,
+<<<<<<< HEAD
             permission_requests: HashMap<acp_v1::ToolCallId, PermissionOptions>,
+=======
+            permission_requests: HashMap<acp_v2::ToolCallId, PermissionOptions>,
+>>>>>>> release/v1.17.2
         ) -> Self {
             self.permission_requests = permission_requests;
             self
@@ -961,6 +1502,24 @@ mod test_support {
             self
         }
 
+<<<<<<< HEAD
+=======
+        pub fn with_supports_close_session(mut self, supports_close_session: bool) -> Self {
+            self.supports_close_session = supports_close_session;
+            self
+        }
+
+        pub fn with_announced_subagents(mut self, announces_subagents: bool) -> Self {
+            self.announces_subagents = announces_subagents;
+            self
+        }
+
+        pub fn with_close_sessions_on_release(mut self, close_sessions_on_release: bool) -> Self {
+            self.close_sessions_on_release = close_sessions_on_release;
+            self
+        }
+
+>>>>>>> release/v1.17.2
         pub fn with_receipt_submissions(mut self, enabled: bool) -> Self {
             self.supports_receipt_submissions = enabled;
             self
@@ -972,6 +1531,7 @@ mod test_support {
         }
 
         pub fn with_prompt_capabilities(
+<<<<<<< HEAD
             mut self,
             prompt_capabilities_rx: watch::Receiver<acp_v2::PromptCapabilities>,
         ) -> Self {
@@ -980,10 +1540,22 @@ mod test_support {
         }
 
         pub fn with_supports_session_additional_directories(
+=======
+>>>>>>> release/v1.17.2
             mut self,
-            supports_session_additional_directories: bool,
+            prompt_capabilities_rx: watch::Receiver<acp_v2::PromptCapabilities>,
         ) -> Self {
-            self.supports_session_additional_directories = supports_session_additional_directories;
+            self.prompt_capabilities_rx = prompt_capabilities_rx;
+            self
+        }
+
+        pub fn with_supports_set_title(mut self, supports_set_title: bool) -> Self {
+            self.supports_set_title = supports_set_title;
+            self
+        }
+
+        pub fn with_supports_truncate(mut self, supports_truncate: bool) -> Self {
+            self.supports_truncate = supports_truncate;
             self
         }
 
@@ -1004,7 +1576,11 @@ mod test_support {
 
         fn create_session(
             self: Rc<Self>,
+<<<<<<< HEAD
             session_id: acp_v1::SessionId,
+=======
+            session_id: acp_v2::SessionId,
+>>>>>>> release/v1.17.2
             project: Entity<Project>,
             work_dirs: PathList,
             title: Option<SharedString>,
@@ -1036,7 +1612,11 @@ mod test_support {
 
         pub fn send_update(
             &self,
+<<<<<<< HEAD
             session_id: acp_v1::SessionId,
+=======
+            session_id: acp_v2::SessionId,
+>>>>>>> release/v1.17.2
             update: acp_v1::SessionUpdate,
             cx: &mut App,
         ) {
@@ -1056,7 +1636,11 @@ mod test_support {
                 .unwrap();
         }
 
+<<<<<<< HEAD
         pub fn end_turn(&self, session_id: acp_v1::SessionId, stop_reason: acp_v1::StopReason) {
+=======
+        pub fn end_turn(&self, session_id: acp_v2::SessionId, stop_reason: acp_v1::StopReason) {
+>>>>>>> release/v1.17.2
             self.sessions
                 .lock()
                 .get_mut(&session_id)
@@ -1070,6 +1654,14 @@ mod test_support {
     }
 
     impl AgentConnection for StubAgentConnection {
+        fn description_format(&self) -> AgentDescriptionFormat {
+            self.description_format
+        }
+
+        fn shutdown(&self) {
+            self.shutdown_calls.fetch_add(1, Ordering::SeqCst);
+        }
+
         fn agent_id(&self) -> AgentId {
             self.agent_id.clone()
         }
@@ -1079,12 +1671,20 @@ mod test_support {
         }
 
         fn auth_methods(&self) -> &[acp_v2::AuthMethod] {
+<<<<<<< HEAD
             &[]
+=======
+            &self.auth_methods
+>>>>>>> release/v1.17.2
         }
 
         fn model_selector(
             &self,
+<<<<<<< HEAD
             _session_id: &acp_v1::SessionId,
+=======
+            _session_id: &acp_v2::SessionId,
+>>>>>>> release/v1.17.2
         ) -> Option<Rc<dyn AgentModelSelector>> {
             Some(self.model_selector_impl())
         }
@@ -1095,7 +1695,11 @@ mod test_support {
             work_dirs: PathList,
             cx: &mut gpui::App,
         ) -> Task<gpui::Result<Entity<AcpThread>>> {
+<<<<<<< HEAD
             let session_id = acp_v1::SessionId::new(StubSessionCounter::next(cx).to_string());
+=======
+            let session_id = acp_v2::SessionId::new(StubSessionCounter::next(cx).to_string());
+>>>>>>> release/v1.17.2
             let thread = self.create_session(session_id, project, work_dirs, None, cx);
             Task::ready(Ok(thread))
         }
@@ -1104,13 +1708,40 @@ mod test_support {
             self.supports_load_session
         }
 
-        fn supports_session_additional_directories(&self) -> bool {
-            self.supports_session_additional_directories
+        fn supports_close_session(&self) -> bool {
+            self.supports_close_session
+        }
+
+        fn announces_subagents(&self) -> bool {
+            self.announces_subagents
+        }
+
+        fn should_close_sessions_on_release(&self) -> bool {
+            self.supports_close_session && self.close_sessions_on_release
+        }
+
+        fn close_session(
+            self: Rc<Self>,
+            session_id: &acp_v2::SessionId,
+            cx: &mut App,
+        ) -> Task<Result<()>> {
+            if !self.supports_close_session {
+                return Task::ready(Err(anyhow::Error::msg("Closing sessions is not supported")));
+            }
+            self.close_session_calls.lock().push(session_id.clone());
+            match self.next_close_responses.lock().pop_front() {
+                Some(response) => cx.spawn(async move |_| response.await?),
+                None => Task::ready(Ok(())),
+            }
         }
 
         fn load_session(
             self: Rc<Self>,
+<<<<<<< HEAD
             session_id: acp_v1::SessionId,
+=======
+            session_id: acp_v2::SessionId,
+>>>>>>> release/v1.17.2
             project: Entity<Project>,
             work_dirs: PathList,
             title: Option<SharedString>,
@@ -1120,6 +1751,9 @@ mod test_support {
                 return Task::ready(Err(anyhow::Error::msg("Loading sessions is not supported")));
             }
 
+            if let Some(error) = self.next_load_error.lock().take() {
+                return Task::ready(Err(error));
+            }
             let thread = self.create_session(session_id, project, work_dirs, title, cx);
             Task::ready(Ok(thread))
         }
@@ -1127,9 +1761,22 @@ mod test_support {
         fn authenticate(
             &self,
             _method_id: acp_v2::AuthMethodId,
+<<<<<<< HEAD
             _cx: &mut App,
+=======
+            cx: &mut App,
+>>>>>>> release/v1.17.2
         ) -> Task<gpui::Result<()>> {
-            unimplemented!()
+            match self.next_authenticate_response.lock().take() {
+                Some(response) => cx.spawn(async move |_| response.await?),
+                None => Task::ready(Err(anyhow::Error::msg(
+                    "No deferred authentication response",
+                ))),
+            }
+        }
+
+        fn validate_prompt_content(&self, content: &[acp_v2::ContentBlock]) -> Result<()> {
+            crate::content::validate_prompt_content_for_v1(content)
         }
 
         fn validate_prompt_content(&self, content: &[acp_v2::ContentBlock]) -> Result<()> {
@@ -1141,15 +1788,22 @@ mod test_support {
             params: acp_v2::PromptRequest,
             cx: &mut App,
         ) -> Task<gpui::Result<acp_v1::PromptResponse>> {
+<<<<<<< HEAD
             let params = match crate::content::prompt_to_v1(params) {
                 Ok(params) => params,
                 Err(error) => return Task::ready(Err(error)),
             };
+=======
+            let session_id = params.session_id.clone();
+            if let Err(error) = crate::content::prompt_to_v1(params) {
+                return Task::ready(Err(error));
+            }
+>>>>>>> release/v1.17.2
             let mut sessions = self.sessions.lock();
             let Session {
                 thread,
                 response_tx,
-            } = sessions.get_mut(&params.session_id).unwrap();
+            } = sessions.get_mut(&session_id).unwrap();
             let mut tasks = vec![];
             if let Some(receiver) = self.next_prompt_response.lock().take() {
                 cx.spawn(async move |_| receiver.await?)
@@ -1163,10 +1817,18 @@ mod test_support {
             } else {
                 for update in self.next_prompt_updates.lock().drain(..) {
                     let thread = thread.clone();
+<<<<<<< HEAD
                     let update = update.clone();
                     let permission_request = if let acp_v1::SessionUpdate::ToolCall(tool_call) =
                         &update
                         && let Some(options) = self.permission_requests.get(&tool_call.tool_call_id)
+=======
+                    let permission_request = if let StubPromptUpdate::Legacy(update) = &update
+                        && let acp_v1::SessionUpdate::ToolCall(tool_call) = update.as_ref()
+                        && let Some(options) = self
+                            .permission_requests
+                            .get(&acp_v2::ToolCallId::new(tool_call.tool_call_id.0.clone()))
+>>>>>>> release/v1.17.2
                     {
                         Some((tool_call.clone(), options.clone()))
                     } else {
@@ -1185,9 +1847,12 @@ mod test_support {
                                 })??
                                 .await;
                         }
-                        thread.update(cx, |thread, cx| {
-                            thread.handle_session_update(update.clone(), cx).unwrap();
-                        })?;
+                        thread.update(cx, |thread, cx| match update {
+                            StubPromptUpdate::Legacy(update) => thread
+                                .handle_session_update(*update, cx)
+                                .map_err(anyhow::Error::from),
+                            StubPromptUpdate::Application(update) => update(thread, cx),
+                        })??;
                         anyhow::Ok(())
                     });
                     tasks.push(task);
@@ -1211,7 +1876,11 @@ mod test_support {
 
         fn receipt_submissions(
             &self,
+<<<<<<< HEAD
             session_id: &acp_v1::SessionId,
+=======
+            session_id: &acp_v2::SessionId,
+>>>>>>> release/v1.17.2
             _cx: &App,
         ) -> Option<Rc<dyn ReceiptSessionSubmissions>> {
             self.supports_receipt_submissions.then(|| {
@@ -1226,28 +1895,48 @@ mod test_support {
 
         fn retry(
             &self,
+<<<<<<< HEAD
             _session_id: &acp_v1::SessionId,
+=======
+            _session_id: &acp_v2::SessionId,
+>>>>>>> release/v1.17.2
             _cx: &App,
         ) -> Option<Rc<dyn AgentSessionRetry>> {
             self.supports_retry
                 .then(|| Rc::new(StubAgentSessionRetry) as Rc<dyn AgentSessionRetry>)
         }
 
+<<<<<<< HEAD
         fn cancel(&self, session_id: &acp_v1::SessionId, _cx: &mut App) {
+=======
+        fn cancel(&self, session_id: &acp_v2::SessionId, _cx: &mut App) -> Result<()> {
+            self.cancel_calls.lock().push(session_id.clone());
+            if let Some(error) = self.next_cancel_error.lock().take() {
+                return Err(error);
+            }
+>>>>>>> release/v1.17.2
             if let Some(end_turn_tx) = self
                 .sessions
                 .lock()
                 .get_mut(session_id)
-                .unwrap()
+                .ok_or_else(|| anyhow::anyhow!("Session not found"))?
                 .response_tx
                 .take()
             {
+<<<<<<< HEAD
                 end_turn_tx.send(acp_v1::StopReason::Cancelled).unwrap();
+=======
+                end_turn_tx
+                    .send(acp_v1::StopReason::Cancelled)
+                    .map_err(|_| anyhow::anyhow!("Prompt observer was released"))?;
+>>>>>>> release/v1.17.2
             }
+            Ok(())
         }
 
         fn set_title(
             &self,
+<<<<<<< HEAD
             session_id: &acp_v1::SessionId,
             _cx: &App,
         ) -> Option<Rc<dyn AgentSessionSetTitle>> {
@@ -1256,11 +1945,26 @@ mod test_support {
                     session_id: session_id.clone(),
                     calls: self.set_title_calls.clone(),
                 }) as _
+=======
+            session_id: &acp_v2::SessionId,
+            title: SharedString,
+            cx: &mut App,
+        ) -> Option<Task<Result<SharedString>>> {
+            self.supports_set_title.then(|| {
+                self.set_title_calls
+                    .lock()
+                    .push((session_id.clone(), title.clone()));
+                match self.next_title_response.lock().take() {
+                    Some(response) => cx.spawn(async move |_| response.await?),
+                    None => Task::ready(Ok(title)),
+                }
+>>>>>>> release/v1.17.2
             })
         }
 
         fn truncate(
             &self,
+<<<<<<< HEAD
             _session_id: &acp_v1::SessionId,
             _cx: &App,
         ) -> Option<Rc<dyn AgentSessionTruncate>> {
@@ -1268,6 +1972,17 @@ mod test_support {
             Some(Rc::new(StubAgentSessionEditor {
                 next_truncate: self.next_truncate.clone(),
             }))
+=======
+            _session_id: &acp_v2::SessionId,
+            _cx: &App,
+        ) -> Option<Rc<dyn AgentSessionTruncate>> {
+            // Capability checks also call this; only run may consume the gate.
+            self.supports_truncate.then(|| {
+                Rc::new(StubAgentSessionEditor {
+                    next_truncate: self.next_truncate.clone(),
+                }) as Rc<dyn AgentSessionTruncate>
+            })
+>>>>>>> release/v1.17.2
         }
 
         fn into_any(self: Rc<Self>) -> Rc<dyn Any> {
@@ -1275,6 +1990,7 @@ mod test_support {
         }
     }
 
+<<<<<<< HEAD
     struct StubAgentSessionSetTitle {
         session_id: acp_v1::SessionId,
         calls: Arc<Mutex<Vec<(acp_v1::SessionId, SharedString)>>>,
@@ -1287,6 +2003,8 @@ mod test_support {
         }
     }
 
+=======
+>>>>>>> release/v1.17.2
     struct StubAgentSessionClientUserMessageIds {
         connection: StubAgentConnection,
     }
@@ -1303,14 +2021,20 @@ mod test_support {
     }
 
     struct StubReceiptSessionSubmissions {
+<<<<<<< HEAD
         session_id: acp_v1::SessionId,
         sessions: Arc<Mutex<HashMap<acp_v1::SessionId, Session>>>,
+=======
+        session_id: acp_v2::SessionId,
+        sessions: Arc<Mutex<HashMap<acp_v2::SessionId, Session>>>,
+>>>>>>> release/v1.17.2
         next_receipt_response:
             Arc<Mutex<Option<oneshot::Receiver<Result<acp_v2::PromptResponse>>>>>,
         receipt_prompt: Arc<Mutex<Option<Vec<acp_v2::ContentBlock>>>>,
     }
 
     impl ReceiptSessionSubmissions for StubReceiptSessionSubmissions {
+<<<<<<< HEAD
         fn prompt(
             &self,
             content: Vec<acp_v2::ContentBlock>,
@@ -1324,6 +2048,22 @@ mod test_support {
                 Some(receiver) => cx.spawn(async move |_| Ok(receiver.await??)),
                 None => Task::ready(Err(anyhow::Error::msg("No deferred receipt response"))),
             }
+=======
+        fn submit(
+            &self,
+            content: Vec<acp_v2::ContentBlock>,
+            cx: &mut gpui::Context<AcpThread>,
+        ) -> ReceiptSubmission {
+            if !self.sessions.lock().contains_key(&self.session_id) {
+                return Task::ready(Err(anyhow::Error::msg("Unknown receipt session"))).into();
+            }
+            *self.receipt_prompt.lock() = Some(content);
+            match self.next_receipt_response.lock().take() {
+                Some(receiver) => cx.spawn(async move |_, _| Ok(receiver.await??)),
+                None => Task::ready(Err(anyhow::Error::msg("No deferred receipt response"))),
+            }
+            .into()
+>>>>>>> release/v1.17.2
         }
     }
 
@@ -1404,6 +2144,30 @@ pub use test_support::*;
 mod tests {
     use super::*;
     use serde_json::json;
+<<<<<<< HEAD
+=======
+    use std::sync::Arc;
+
+    #[test]
+    fn session_info_id_preserves_backing_arc_and_legacy_serialization() {
+        for value in ["", "session/ \0 雪 😀"] {
+            let backing: Arc<str> = value.into();
+            let info = AgentSessionInfo::new(acp_v2::SessionId::new(backing.clone()));
+            assert!(Arc::ptr_eq(&info.session_id.0, &backing));
+            let wire_id = acp_v1::SessionId::new(backing);
+            let serialized = serde_json::to_value(&info.session_id).expect("application ID");
+            assert_eq!(serialized, json!(value));
+            assert_eq!(
+                serialized,
+                serde_json::to_value(&wire_id).expect("legacy ID"),
+            );
+            let restored = AgentSessionInfo::new(
+                serde_json::from_value::<acp_v2::SessionId>(serialized).expect("restored ID"),
+            );
+            assert_eq!(restored, info);
+        }
+    }
+>>>>>>> release/v1.17.2
 
     #[test]
     fn session_info_patches_preserve_legacy_fields_and_apply_tristate_updates() {
@@ -1416,7 +2180,11 @@ mod tests {
             json!({"nested": [1, {"value": "retained"}]}),
         )]);
         let original = AgentSessionInfo {
+<<<<<<< HEAD
             session_id: acp_v1::SessionId::new("opaque/session"),
+=======
+            session_id: acp_v2::SessionId::new("opaque/session"),
+>>>>>>> release/v1.17.2
             work_dirs: Some(PathList::new(&[std::path::Path::new("/workspace")])),
             title: Some("Original title".into()),
             updated_at: Some(updated_at),
@@ -1457,6 +2225,16 @@ mod tests {
                 true,
             ),
             (
+<<<<<<< HEAD
+=======
+                json!({"_meta": {"literal": null}}),
+                original.title.clone(),
+                original.updated_at,
+                Some(acp_v2::Meta::from_iter([("literal".into(), json!(null))])),
+                true,
+            ),
+            (
+>>>>>>> release/v1.17.2
                 json!({"_meta": null}),
                 original.title.clone(),
                 original.updated_at,
@@ -1466,6 +2244,7 @@ mod tests {
         ] {
             let legacy: acp_v1::SessionInfoUpdate =
                 serde_json::from_value(wire).expect("legacy patch");
+<<<<<<< HEAD
             let converted = session_info_update_from_v1(legacy.clone());
             assert_eq!(
                 serde_json::to_value(&converted).expect("shared patch wire"),
@@ -1474,6 +2253,10 @@ mod tests {
 
             let mut info = original.clone();
             assert_eq!(info.apply_update(converted.clone()), changed);
+=======
+            let mut info = original.clone();
+            assert_eq!(info.apply_update(legacy.clone()), changed);
+>>>>>>> release/v1.17.2
             assert_eq!(
                 info,
                 AgentSessionInfo {
@@ -1483,7 +2266,11 @@ mod tests {
                     ..original.clone()
                 }
             );
+<<<<<<< HEAD
             assert!(!info.apply_update(converted), "identical patch is a no-op");
+=======
+            assert!(!info.apply_update(legacy), "identical patch is a no-op");
+>>>>>>> release/v1.17.2
         }
 
         let mut info = original.clone();
@@ -1495,7 +2282,11 @@ mod tests {
                 ..original.clone()
             }
         );
+<<<<<<< HEAD
         assert!(info.apply_update(acp_v2::SessionInfoUpdate::new().meta(acp_v2::Meta::new())));
+=======
+        assert!(!info.apply_update(acp_v2::SessionInfoUpdate::new().meta(acp_v2::Meta::new())));
+>>>>>>> release/v1.17.2
         assert_eq!(info.meta, Some(acp_v2::Meta::new()));
 
         let mut info = original.clone();
@@ -1517,4 +2308,47 @@ mod tests {
             acp_v2::SessionInfoUpdate::new().updated_at("invalid private timestamp")
         ));
     }
+<<<<<<< HEAD
+=======
+
+    #[test]
+    fn session_info_v2_metadata_patches_report_only_effective_changes() {
+        let mut info = AgentSessionInfo::new("metadata");
+        for (patch, expected, changed) in [
+            (json!({"_meta": {"missing": null}}), json!({}), false),
+            (json!({"_meta": {}}), json!({}), false),
+            (
+                json!({"_meta": {"keep": 1, "nested": {"old": true, "literal": null}}}),
+                json!({"keep": 1, "nested": {"old": true, "literal": null}}),
+                true,
+            ),
+            (
+                json!({"_meta": {"nested": {"new": true, "literal": null}}}),
+                json!({"keep": 1, "nested": {"new": true, "literal": null}}),
+                true,
+            ),
+            (
+                json!({"_meta": {"unknown": null}}),
+                json!({"keep": 1, "nested": {"new": true, "literal": null}}),
+                false,
+            ),
+            (
+                json!({"_meta": {"keep": null}}),
+                json!({"nested": {"new": true, "literal": null}}),
+                true,
+            ),
+            (json!({"_meta": null}), json!(null), true),
+            (json!({"_meta": null}), json!(null), false),
+        ] {
+            let update: acp_v2::SessionInfoUpdate =
+                serde_json::from_value(patch).expect("v2 session information");
+            assert_eq!(info.apply_update(update.clone()), changed);
+            assert_eq!(
+                serde_json::to_value(&info.meta).expect("metadata JSON"),
+                expected
+            );
+            assert!(!info.apply_update(update), "repeated patch is a no-op");
+        }
+    }
+>>>>>>> release/v1.17.2
 }

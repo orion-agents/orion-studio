@@ -8,8 +8,8 @@ pub mod fake_provider;
 pub use language_model_core::*;
 
 use anyhow::Result;
-use futures::{FutureExt, SinkExt};
-use futures::{StreamExt, channel::mpsc, future::BoxFuture, stream::BoxStream};
+use futures::FutureExt;
+use futures::{StreamExt, future::BoxFuture, stream::BoxStream};
 use gpui::{AnyView, App, AsyncApp, BackgroundExecutor, Task, Window};
 use icons::IconName;
 use parking_lot::Mutex;
@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 pub type CreateProviderSettingsView = Arc<dyn Fn(&mut Window, &mut App) -> AnyView + 'static>;
 
-pub use crate::api_key::{ApiKey, ApiKeyState};
+pub use crate::api_key::{ApiKey, ApiKeyState, read_credentials, set_credentials_read_gate};
 pub use crate::registry::*;
 pub use crate::request::{LanguageModelImageExt, gpui_size_to_image_size, image_size_to_gpui};
 pub use env_var::{EnvVar, env_var};
@@ -35,7 +35,10 @@ pub fn stream_in_background<Output>(
 where
     Output: Send + 'static,
 {
-    let (mut sender, receiver) = mpsc::channel(BACKGROUND_STREAM_BUFFER_SIZE);
+    // `futures::channel::mpsc` parks a full sender behind a `std` mutex that the
+    // receiver also locks, which traps when the receiver polls on the browser's
+    // main thread.
+    let (sender, receiver) = async_channel::bounded(BACKGROUND_STREAM_BUFFER_SIZE);
     let task = executor.spawn(async move {
         while let Some(event) = events.next().await {
             if sender.send(event).await.is_err() {
@@ -126,6 +129,12 @@ pub struct LanguageModel {
     /// request. Only meaningful when `supports_thinking` is `true`.
     pub supports_disabling_thinking: bool,
     pub supports_fast_mode: bool,
+<<<<<<< HEAD
+=======
+    pub supports_ultrafast_mode: bool,
+    /// Whether instruction updates can retain their positions in conversation history.
+    pub supports_system_prompt_updates: bool,
+>>>>>>> release/v1.17.2
     /// The effort levels that can be used when thinking.
     pub supported_effort_levels: Arc<[LanguageModelEffortLevel]>,
     /// Whether this model supports provider-side automatic context
@@ -136,6 +145,12 @@ pub struct LanguageModel {
     pub supports_explicit_compaction_output_limit: bool,
     /// The provider-enforced input size required for explicit compaction.
     pub minimum_explicit_compaction_input_tokens: Option<u64>,
+<<<<<<< HEAD
+=======
+    /// How Zed builds prompt-based compaction requests. This does not affect
+    /// provider-native compaction.
+    pub prompt_compaction_strategy: PromptCompactionStrategy,
+>>>>>>> release/v1.17.2
     pub supports_images: bool,
     pub supports_tools: bool,
     pub tool_choice_support: LanguageModelToolChoiceSupport,
@@ -152,6 +167,19 @@ pub struct LanguageModel {
     pub max_output_tokens: Option<u64>,
 }
 
+<<<<<<< HEAD
+=======
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum PromptCompactionStrategy {
+    #[default]
+    RebuildPrompt,
+    /// Preserve tools, system instructions, conversation history, and reasoning
+    /// settings while disabling tool calls. Providers must only opt in when
+    /// `tool_choice: none` is enforced without invalidating that cached prefix.
+    PreserveRequestPrefix,
+}
+
+>>>>>>> release/v1.17.2
 /// Which [`LanguageModelToolChoice`] values a model accepts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LanguageModelToolChoiceSupport {
@@ -204,11 +232,20 @@ impl LanguageModel {
             supports_thinking: false,
             supports_disabling_thinking: true,
             supports_fast_mode: false,
+<<<<<<< HEAD
+=======
+            supports_ultrafast_mode: false,
+            supports_system_prompt_updates: false,
+>>>>>>> release/v1.17.2
             supported_effort_levels: Arc::default(),
             supports_server_side_compaction: false,
             supports_explicit_compaction: false,
             supports_explicit_compaction_output_limit: false,
             minimum_explicit_compaction_input_tokens: None,
+<<<<<<< HEAD
+=======
+            prompt_compaction_strategy: PromptCompactionStrategy::default(),
+>>>>>>> release/v1.17.2
             supports_images: false,
             supports_tools: false,
             tool_choice_support: LanguageModelToolChoiceSupport::default(),
@@ -280,10 +317,42 @@ impl LanguageModel {
         self.supports_disabling_thinking
     }
 
+<<<<<<< HEAD
+=======
+    /// Whether thinking can be turned off at the selected effort level.
+    pub fn supports_disabling_thinking_at_effort(&self, effort: Option<&str>) -> bool {
+        let effort_level = match effort {
+            Some(effort) => self
+                .supported_effort_levels
+                .iter()
+                .find(|effort_level| effort_level.value.as_ref() == effort),
+            None => self
+                .supported_effort_levels
+                .iter()
+                .find(|effort_level| effort_level.is_default),
+        };
+
+        effort_level
+            .and_then(|effort_level| effort_level.supports_disabling_thinking)
+            .unwrap_or(self.supports_disabling_thinking)
+    }
+
+>>>>>>> release/v1.17.2
     pub fn supports_fast_mode(&self) -> bool {
         self.supports_fast_mode
     }
 
+<<<<<<< HEAD
+=======
+    pub fn supports_speed(&self, speed: Speed) -> bool {
+        match speed {
+            Speed::Standard => true,
+            Speed::Fast => self.supports_fast_mode(),
+            Speed::Ultrafast => self.supports_ultrafast_mode,
+        }
+    }
+
+>>>>>>> release/v1.17.2
     pub fn supported_effort_levels(&self) -> Vec<LanguageModelEffortLevel> {
         self.supported_effort_levels.to_vec()
     }
@@ -312,6 +381,7 @@ impl LanguageModel {
         self.minimum_explicit_compaction_input_tokens
     }
 
+<<<<<<< HEAD
     pub fn supports_images(&self) -> bool {
         self.supports_images
     }
@@ -328,6 +398,28 @@ impl LanguageModel {
         self.supports_streaming_tools
     }
 
+=======
+    pub fn prompt_compaction_strategy(&self) -> PromptCompactionStrategy {
+        self.prompt_compaction_strategy
+    }
+
+    pub fn supports_images(&self) -> bool {
+        self.supports_images
+    }
+
+    pub fn supports_tools(&self) -> bool {
+        self.supports_tools
+    }
+
+    pub fn supports_tool_choice(&self, choice: LanguageModelToolChoice) -> bool {
+        self.tool_choice_support.supports(choice)
+    }
+
+    pub fn supports_streaming_tools(&self) -> bool {
+        self.supports_streaming_tools
+    }
+
+>>>>>>> release/v1.17.2
     pub fn supports_split_token_display(&self) -> bool {
         self.supports_split_token_display
     }
@@ -429,6 +521,7 @@ pub trait LanguageModelClient: 'static {
                                 Ok(LanguageModelCompletionEvent::Thinking { .. }) => None,
                                 Ok(LanguageModelCompletionEvent::RedactedThinking { .. }) => None,
                                 Ok(LanguageModelCompletionEvent::ReasoningDetails(_)) => None,
+                                Ok(LanguageModelCompletionEvent::InputTransformations(_)) => None,
                                 Ok(LanguageModelCompletionEvent::Stop(_)) => None,
                                 Ok(LanguageModelCompletionEvent::ToolUse(_)) => None,
                                 Ok(LanguageModelCompletionEvent::ToolUseJsonParseError {
@@ -541,6 +634,7 @@ pub trait LanguageModelProvider: LanguageModelClient {
 
     fn is_authenticated(&self, cx: &App) -> bool;
     fn authenticate(&self, cx: &mut App) -> Task<Result<(), AuthenticateError>>;
+    fn refresh_models(&self, _cx: &mut App) {}
     fn settings_view(&self, cx: &mut App) -> Option<ProviderSettingsView>;
 
     fn set_api_key(&self, _key: Option<String>, _cx: &mut App) -> Task<Result<()>> {
@@ -707,7 +801,7 @@ impl LanguageModelCostInfo {
     }
 
     fn cost_value_to_string(cost: &f64) -> SharedString {
-        if (cost.fract() - 0.0).abs() < std::f64::EPSILON {
+        if (cost.fract() - 0.0).abs() < f64::EPSILON {
             SharedString::from(format!("{:.0}", cost))
         } else {
             SharedString::from(format!("{:.2}", cost))

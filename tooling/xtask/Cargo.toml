@@ -16,12 +16,18 @@ cargo_metadata.workspace = true
 cargo_toml.workspace = true
 clap.workspace = true
 compliance = { workspace = true, features = ["octo-client"] }
+crates_io_client.workspace = true
+reqwest_client.workspace = true
 gh-workflow.workspace = true
 guppy = "0.18"
 indoc.workspace = true
 indexmap.workspace = true
 itertools.workspace = true
 regex = { workspace = true, features = ["unicode-perl"] }
+<<<<<<< HEAD
+=======
+semver.workspace = true
+>>>>>>> release/v1.17.2
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml = "0.9.34"
@@ -30,7 +36,16 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 toml.workspace = true
 toml_edit.workspace = true
+<<<<<<< HEAD
 url.workspace = true
 
 [dev-dependencies]
+=======
+tracing-subscriber.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros"] }
+crates_io_client = { workspace = true, features = ["test-support"] }
+>>>>>>> release/v1.17.2
 tempfile.workspace = true

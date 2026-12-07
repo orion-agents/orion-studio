@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 use agent_client_protocol::schema::{v1, v2};
 use anyhow::{Result, bail};
 use std::collections::BTreeMap;
@@ -9,6 +10,33 @@ pub fn request_from_v1(
         v1::ElicitationMode::Form(mode) => v2::ElicitationMode::Form(v2::ElicitationFormMode::new(
             scope_from_v1(mode.scope)?,
             schema_from_v1(mode.requested_schema)?,
+=======
+use agent_client_protocol::{v1::schema as v1, v2::schema as v2};
+use anyhow::{Result, bail};
+use std::collections::BTreeMap;
+
+pub struct ElicitationRequest {
+    pub request: v2::CreateElicitationRequest,
+    // v2 removed `pattern`, but Zed still validates it for v1 forms.
+    pub v1_string_patterns: BTreeMap<String, String>,
+}
+
+impl From<v2::CreateElicitationRequest> for ElicitationRequest {
+    fn from(request: v2::CreateElicitationRequest) -> Self {
+        Self {
+            request,
+            v1_string_patterns: BTreeMap::new(),
+        }
+    }
+}
+
+pub fn request_from_v1(request: v1::CreateElicitationRequest) -> Result<ElicitationRequest> {
+    let mut v1_string_patterns = BTreeMap::new();
+    let mode = match request.mode {
+        v1::ElicitationMode::Form(mode) => v2::ElicitationMode::Form(v2::ElicitationFormMode::new(
+            scope_from_v1(mode.scope)?,
+            schema_from_v1(mode.requested_schema, &mut v1_string_patterns)?,
+>>>>>>> release/v1.17.2
         )),
         v1::ElicitationMode::Url(mode) => v2::ElicitationMode::Url(v2::ElicitationUrlMode::new(
             scope_from_v1(mode.scope)?,
@@ -16,6 +44,7 @@ pub fn request_from_v1(
             mode.url,
         )),
         v1::ElicitationMode::Other(mode) => {
+<<<<<<< HEAD
             let mut converted = v2::OtherElicitationMode::new(
                 mode.mode,
                 scope_from_v1(mode.scope)?,
@@ -27,6 +56,20 @@ pub fn request_from_v1(
         _ => bail!("unsupported v1 elicitation mode"),
     };
     Ok(v2::CreateElicitationRequest::new(mode, request.message).meta(request.meta))
+=======
+            v2::ElicitationMode::Other(v2::OtherElicitationMode::new(
+                mode.mode,
+                scope_from_v1(mode.scope)?,
+                mode.fields.into_iter().collect(),
+            ))
+        }
+        _ => bail!("unsupported v1 elicitation mode"),
+    };
+    Ok(ElicitationRequest {
+        request: v2::CreateElicitationRequest::new(mode, request.message).meta(request.meta),
+        v1_string_patterns,
+    })
+>>>>>>> release/v1.17.2
 }
 
 pub fn response_to_v1(
@@ -47,20 +90,29 @@ pub fn response_to_v1(
         }
         v2::ElicitationAction::Decline => v1::ElicitationAction::Decline,
         v2::ElicitationAction::Cancel => v1::ElicitationAction::Cancel,
+<<<<<<< HEAD
         v2::ElicitationAction::Other(action) => {
             let mut converted = v1::OtherElicitationAction::new(action.action, BTreeMap::new());
             converted.fields = action.fields;
             v1::ElicitationAction::Other(converted)
         }
+=======
+        v2::ElicitationAction::Other(action) => v1::ElicitationAction::Other(
+            v1::OtherElicitationAction::new(action.action, action.fields.into_iter().collect()),
+        ),
+>>>>>>> release/v1.17.2
         _ => bail!("unsupported v2 elicitation action"),
     };
     Ok(v1::CreateElicitationResponse::new(action).meta(response.meta))
 }
 
+<<<<<<< HEAD
 pub fn error_to_v1(error: v2::Error) -> v1::Error {
     v1::Error::new(error.code.into(), error.message).data(error.data)
 }
 
+=======
+>>>>>>> release/v1.17.2
 fn scope_from_v1(scope: v1::ElicitationScope) -> Result<v2::ElicitationScope> {
     Ok(match scope {
         v1::ElicitationScope::Session(scope) => {
@@ -69,13 +121,32 @@ fn scope_from_v1(scope: v1::ElicitationScope) -> Result<v2::ElicitationScope> {
                 .into()
         }
         v1::ElicitationScope::Request(scope) => {
+<<<<<<< HEAD
             v2::ElicitationRequestScope::new(scope.request_id).into()
+=======
+            v2::ElicitationRequestScope::new(request_id_from_v1(scope.request_id)?).into()
+>>>>>>> release/v1.17.2
         }
         _ => bail!("unsupported v1 elicitation scope"),
     })
 }
 
+<<<<<<< HEAD
 fn schema_from_v1(schema: v1::ElicitationSchema) -> Result<v2::ElicitationSchema> {
+=======
+fn request_id_from_v1(id: v1::RequestId) -> Result<v2::RequestId> {
+    Ok(match id {
+        v1::RequestId::Number(id) => v2::RequestId::Number(id),
+        v1::RequestId::Str(id) => v2::RequestId::Str(id),
+        v1::RequestId::Null => bail!("elicitation cannot be scoped to a null request ID"),
+    })
+}
+
+fn schema_from_v1(
+    schema: v1::ElicitationSchema,
+    v1_string_patterns: &mut BTreeMap<String, String>,
+) -> Result<v2::ElicitationSchema> {
+>>>>>>> release/v1.17.2
     let mut converted = v2::ElicitationSchema::new();
     converted.type_ = match schema.type_ {
         v1::ElicitationSchemaType::Object => v2::ElicitationSchemaType::Object,
@@ -85,7 +156,18 @@ fn schema_from_v1(schema: v1::ElicitationSchema) -> Result<v2::ElicitationSchema
     converted.properties = schema
         .properties
         .into_iter()
+<<<<<<< HEAD
         .map(|(name, property)| Ok((name, property_from_v1(property)?)))
+=======
+        .map(|(name, mut property)| {
+            if let v1::ElicitationPropertySchema::String(property) = &mut property
+                && let Some(pattern) = property.pattern.take()
+            {
+                v1_string_patterns.insert(name.clone(), pattern);
+            }
+            Ok((name, property_from_v1(property)?))
+        })
+>>>>>>> release/v1.17.2
         .collect::<Result<_>>()?;
     converted.required = schema.required;
     converted.description = schema.description;
@@ -103,7 +185,10 @@ fn property_from_v1(
             converted.description = property.description;
             converted.min_length = property.min_length;
             converted.max_length = property.max_length;
+<<<<<<< HEAD
             converted.pattern = property.pattern;
+=======
+>>>>>>> release/v1.17.2
             converted.format = property.format.map(string_format_from_v1).transpose()?;
             converted.default = property.default;
             converted.enum_values = property.enum_values;
@@ -153,10 +238,17 @@ fn property_from_v1(
             v2::ElicitationPropertySchema::Array(converted)
         }
         v1::ElicitationPropertySchema::Other(property) => {
+<<<<<<< HEAD
             let mut converted =
                 v2::OtherElicitationPropertySchema::new(property.type_, BTreeMap::new());
             converted.fields = property.fields;
             v2::ElicitationPropertySchema::Other(converted)
+=======
+            v2::ElicitationPropertySchema::Other(v2::OtherElicitationPropertySchema::new(
+                property.type_,
+                property.fields.into_iter().collect(),
+            ))
+>>>>>>> release/v1.17.2
         }
         _ => bail!("unsupported v1 elicitation property schema"),
     })
@@ -189,11 +281,17 @@ fn items_from_v1(items: v1::MultiSelectItems) -> Result<v2::MultiSelectItems> {
             )
             .meta(items.meta),
         ),
+<<<<<<< HEAD
         v1::MultiSelectItems::Other(items) => {
             let mut converted = v2::OtherMultiSelectItems::new(items.type_, BTreeMap::new());
             converted.fields = items.fields;
             v2::MultiSelectItems::Other(converted)
         }
+=======
+        v1::MultiSelectItems::Other(items) => v2::MultiSelectItems::Other(
+            v2::OtherMultiSelectItems::new(items.type_, items.fields.into_iter().collect()),
+        ),
+>>>>>>> release/v1.17.2
         _ => bail!("unsupported v1 elicitation multi-select items"),
     })
 }
@@ -217,8 +315,40 @@ mod tests {
     use serde_json::json;
 
     #[test]
+<<<<<<< HEAD
     fn elicitation_request_adapter_preserves_schema_scopes_and_extensions() -> Result<()> {
         let fixture = json!({
+=======
+    fn session_scope_ids_preserve_backing_arcs_and_legacy_serialization() -> Result<()> {
+        for value in ["", "scope/ \0 雪 😀"] {
+            let session_backing: std::sync::Arc<str> = value.into();
+            let tool_backing: std::sync::Arc<str> = value.into();
+            let legacy: v1::ElicitationScope =
+                v1::ElicitationSessionScope::new(v1::SessionId::new(session_backing.clone()))
+                    .tool_call_id(v1::ToolCallId::new(tool_backing.clone()))
+                    .into();
+            let wire = serde_json::to_value(&legacy)?;
+            let converted = scope_from_v1(legacy)?;
+            let v2::ElicitationScope::Session(scope) = &converted else {
+                bail!("expected session scope");
+            };
+            assert_eq!(scope.session_id, v2::SessionId::new(value));
+            assert!(std::sync::Arc::ptr_eq(
+                &scope.session_id.0,
+                &session_backing
+            ));
+            let tool_call_id = scope.tool_call_id.as_ref().expect("tool scope");
+            assert_eq!(tool_call_id, &v2::ToolCallId::new(value));
+            assert!(std::sync::Arc::ptr_eq(&tool_call_id.0, &tool_backing));
+            assert_eq!(serde_json::to_value(converted)?, wire);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn elicitation_request_adapter_preserves_schema_scopes_and_extensions() -> Result<()> {
+        let mut fixture = json!({
+>>>>>>> release/v1.17.2
             "mode": "form",
             "sessionId": "session-01",
             "toolCallId": "tool-01",
@@ -289,8 +419,21 @@ mod tests {
         });
         let request: v1::CreateElicitationRequest = serde_json::from_value(fixture.clone())?;
         let converted = request_from_v1(request)?;
+<<<<<<< HEAD
         assert_eq!(serde_json::to_value(&converted)?, fixture);
         let v2::ElicitationMode::Form(mode) = converted.mode else {
+=======
+        assert_eq!(
+            converted.v1_string_patterns,
+            BTreeMap::from([("name".into(), "^[a-z]+$".into())])
+        );
+        fixture["requestedSchema"]["properties"]["name"]
+            .as_object_mut()
+            .ok_or_else(|| anyhow::anyhow!("expected a string property"))?
+            .remove("pattern");
+        assert_eq!(serde_json::to_value(&converted.request)?, fixture);
+        let v2::ElicitationMode::Form(mode) = converted.request.mode else {
+>>>>>>> release/v1.17.2
             bail!("expected form mode");
         };
         assert!(matches!(
@@ -306,10 +449,19 @@ mod tests {
             });
             let request: v1::CreateElicitationRequest = serde_json::from_value(fixture.clone())?;
             let request_id = match request.scope() {
+<<<<<<< HEAD
                 v1::ElicitationScope::Request(scope) => scope.request_id.clone(),
                 _ => bail!("expected request scope"),
             };
             let converted = request_from_v1(request)?;
+=======
+                v1::ElicitationScope::Request(scope) => {
+                    request_id_from_v1(scope.request_id.clone())?
+                }
+                _ => bail!("expected request scope"),
+            };
+            let converted = request_from_v1(request)?.request;
+>>>>>>> release/v1.17.2
             let v2::ElicitationScope::Request(scope) = converted.scope() else {
                 bail!("expected request scope");
             };
@@ -337,7 +489,11 @@ mod tests {
                         .clone(),
                 );
             let request: v1::CreateElicitationRequest = serde_json::from_value(fixture.clone())?;
+<<<<<<< HEAD
             let converted = request_from_v1(request)?;
+=======
+            let converted = request_from_v1(request)?.request;
+>>>>>>> release/v1.17.2
             assert!(matches!(converted.mode, v2::ElicitationMode::Other(_)));
             assert_eq!(serde_json::to_value(converted)?, fixture);
         }
@@ -347,7 +503,13 @@ mod tests {
             "requestedSchema": {"type": "object", "properties": {}, "required": []}
         });
         assert_eq!(
+<<<<<<< HEAD
             serde_json::to_value(request_from_v1(serde_json::from_value(fixture.clone())?)?)?,
+=======
+            serde_json::to_value(
+                request_from_v1(serde_json::from_value(fixture.clone())?)?.request
+            )?,
+>>>>>>> release/v1.17.2
             fixture
         );
         Ok(())
@@ -381,6 +543,7 @@ mod tests {
             assert_eq!(serde_json::to_value(converted)?, fixture);
         }
 
+<<<<<<< HEAD
         for (code, message, data) in [
             (-32700, "Parse", None),
             (-32600, "Invalid request", Some(json!(null))),
@@ -401,6 +564,8 @@ mod tests {
             assert_eq!(converted.message, message);
             assert_eq!(converted.data, data);
         }
+=======
+>>>>>>> release/v1.17.2
         Ok(())
     }
 }

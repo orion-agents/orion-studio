@@ -28,6 +28,51 @@ pub struct AllLanguageModelSettingsContent {
     pub x_ai: Option<XAiSettingsContent>,
     #[serde(rename = "orion.dev", alias = "zed.dev")]
     pub orion_dot_dev: Option<OrionCloudSettingsContent>,
+    #[serde(rename = "zed.dev")]
+    pub zed_dot_dev: Option<ZedDotDevSettingsContent>,
+}
+
+#[with_fallible_options]
+#[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq, JsonSchema, MergeFrom)]
+pub struct OrionCloudSettingsContent {
+    pub available_models: Option<Vec<OrionCloudAvailableModel>>,
+}
+
+#[with_fallible_options]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema, MergeFrom)]
+pub struct OrionCloudAvailableModel {
+    /// The provider of the language model.
+    pub provider: OrionCloudAvailableProvider,
+    /// The model's name in the provider's API. e.g. claude-3-5-sonnet-20240620
+    pub name: String,
+    /// The name displayed in the UI, such as in the agent panel model dropdown menu.
+    pub display_name: Option<String>,
+    /// The size of the context window, indicating the maximum number of tokens the model can process.
+    pub max_tokens: usize,
+    /// The maximum number of output tokens allowed by the model.
+    pub max_output_tokens: Option<u64>,
+    /// The maximum number of completion tokens allowed by the model (o1-* only)
+    pub max_completion_tokens: Option<u64>,
+    /// Override this model with a different Anthropic model for tool calls.
+    pub tool_override: Option<String>,
+    /// Indicates whether this custom model supports caching.
+    pub cache_configuration: Option<LanguageModelCacheConfiguration>,
+    /// The default temperature to use for this model.
+    #[serde(serialize_with = "crate::serialize_optional_f32_with_two_decimal_places")]
+    pub default_temperature: Option<f32>,
+    /// Any extra beta headers to provide when using the model.
+    #[serde(default)]
+    pub extra_beta_headers: Vec<String>,
+    /// The model's mode (e.g. thinking)
+    pub mode: Option<ModelMode>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema, MergeFrom)]
+#[serde(rename_all = "lowercase")]
+pub enum OrionCloudAvailableProvider {
+    Anthropic,
+    OpenAi,
+    Google,
 }
 
 #[with_fallible_options]
@@ -51,7 +96,7 @@ pub struct AnthropicCompatibleSettingsContent {
 pub struct AnthropicCompatibleAvailableModel {
     /// The model's name in the provider's API. e.g. claude-3-5-sonnet-latest
     pub name: String,
-    /// The model's name in Orion Studio's UI, such as in the model selector dropdown menu in the assistant panel.
+    /// The model's name in Zed's UI, such as in the model selector dropdown menu in the assistant panel.
     pub display_name: Option<String>,
     /// The model's context window size.
     pub max_tokens: u64,
@@ -93,7 +138,7 @@ impl Default for AnthropicCompatibleModelCapabilities {
 pub struct AnthropicAvailableModel {
     /// The model's name in the Anthropic API. e.g. claude-3-5-sonnet-latest, claude-3-opus-20240229, etc
     pub name: String,
-    /// The model's name in Orion Studio's UI, such as in the model selector dropdown menu in the agent panel.
+    /// The model's name in Zed's UI, such as in the model selector dropdown menu in the agent panel.
     pub display_name: Option<String>,
     /// The model's context window size.
     pub max_tokens: u64,
@@ -115,18 +160,25 @@ pub struct AnthropicAvailableModel {
 #[with_fallible_options]
 #[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq, JsonSchema, MergeFrom)]
 pub struct AmazonBedrockSettingsContent {
+    /// Custom Converse models. Names are sent exactly as written. Omitted
+    /// capabilities are inherited from discovery or the models.dev catalog when known.
     pub available_models: Option<Vec<BedrockAvailableModel>>,
     /// Custom models served through the `bedrock-mantle` endpoint's
-    /// OpenAI-compatible APIs, in addition to the built-in Mantle models
-    /// (GPT-5.6 Sol, GPT-5.6 Terra, GPT-5.6 Luna, GPT-5.5, GPT-5.4, Grok 4.3).
+    /// OpenAI-compatible APIs. Zed does not include built-in Mantle models.
     pub mantle_available_models: Option<Vec<BedrockMantleAvailableModel>>,
     pub custom_headers: Option<HashMap<String, String>>,
+    /// A custom Converse endpoint. When nonempty, Zed skips AWS model listing
+    /// and offers models.dev profiles for the Region plus custom models.
+    /// Does not change the endpoint for Mantle models.
     pub endpoint_url: Option<String>,
     pub region: Option<String>,
     pub profile: Option<String>,
     pub authentication_method: Option<BedrockAuthMethodContent>,
+    /// Prefer global inference profiles over geographic profiles. Defaults to
+    /// false, but a model without a matching geographic profile still uses its
+    /// global profile. Does not change pinned custom or application profiles.
     pub allow_global: Option<bool>,
-    /// The guardrail identifier (ARN or ID) to apply to Bedrock API requests.
+    /// The guardrail identifier (ARN or ID) to apply to Converse inference requests.
     pub guardrail_identifier: Option<String>,
     /// The guardrail version to use. Defaults to "DRAFT" if not specified.
     pub guardrail_version: Option<String>,
@@ -216,7 +268,7 @@ pub struct OllamaSettingsContent {
 pub struct OllamaAvailableModel {
     /// The model name in the Ollama API (e.g. "llama3.2:latest")
     pub name: String,
-    /// The model's name in Orion Studio's UI, such as in the model selector dropdown menu in the agent panel.
+    /// The model's name in Zed's UI, such as in the model selector dropdown menu in the agent panel.
     pub display_name: Option<String>,
     /// The Context Length parameter to the model (aka num_ctx or n_ctx)
     pub max_tokens: u64,
@@ -340,7 +392,7 @@ pub struct LlamaCppSettingsContent {
 pub struct LlamaCppAvailableModel {
     /// The model id reported by the llama.cpp server (its `--alias` or the model file path).
     pub name: String,
-    /// The model's name in Orion Studio's UI, such as in the model selector dropdown menu in the agent panel.
+    /// The model's name in Zed's UI, such as in the model selector dropdown menu in the agent panel.
     pub display_name: Option<String>,
     /// The Context Length parameter to the model (aka n_ctx).
     pub max_tokens: u64,
@@ -547,15 +599,15 @@ pub struct XaiAvailableModel {
 
 #[with_fallible_options]
 #[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq, JsonSchema, MergeFrom)]
-pub struct OrionCloudSettingsContent {
-    pub available_models: Option<Vec<OrionCloudAvailableModel>>,
+pub struct ZedDotDevSettingsContent {
+    pub available_models: Option<Vec<ZedDotDevAvailableModel>>,
 }
 
 #[with_fallible_options]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema, MergeFrom)]
-pub struct OrionCloudAvailableModel {
+pub struct ZedDotDevAvailableModel {
     /// The provider of the language model.
-    pub provider: OrionCloudAvailableProvider,
+    pub provider: ZedDotDevAvailableProvider,
     /// The model's name in the provider's API. e.g. claude-3-5-sonnet-20240620
     pub name: String,
     /// The name displayed in the UI, such as in the agent panel model dropdown menu.
@@ -582,7 +634,7 @@ pub struct OrionCloudAvailableModel {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema, MergeFrom)]
 #[serde(rename_all = "lowercase")]
-pub enum OrionCloudAvailableProvider {
+pub enum ZedDotDevAvailableProvider {
     Anthropic,
     OpenAi,
     Google,
@@ -632,7 +684,8 @@ pub struct OpenRouterProvider {
 pub enum DataCollection {
     #[default]
     Allow,
-    Disallow,
+    #[serde(alias = "disallow")]
+    Deny,
 }
 
 fn default_true() -> bool {
@@ -658,23 +711,22 @@ impl MergeFrom for ModelMode {
 
 #[cfg(test)]
 mod tests {
-    use super::AllLanguageModelSettingsContent;
-    use anyhow::Result;
+    use super::*;
     use serde_json::json;
 
     #[test]
-    fn orion_cloud_settings_use_canonical_key_and_accept_legacy_key() -> Result<()> {
-        let canonical: AllLanguageModelSettingsContent =
-            serde_json::from_value(json!({ "orion.dev": {} }))?;
-        assert!(canonical.orion_dot_dev.is_some());
+    fn test_open_router_data_collection_serialization() -> anyhow::Result<()> {
+        for (input, expected, serialized) in [
+            ("allow", DataCollection::Allow, "allow"),
+            ("deny", DataCollection::Deny, "deny"),
+            ("disallow", DataCollection::Deny, "deny"),
+        ] {
+            let data_collection: DataCollection = serde_json::from_value(json!(input))?;
+            assert_eq!(data_collection, expected);
+            assert_eq!(serde_json::to_value(data_collection)?, json!(serialized));
+        }
 
-        let legacy: AllLanguageModelSettingsContent =
-            serde_json::from_value(json!({ "zed.dev": {} }))?;
-        assert!(legacy.orion_dot_dev.is_some());
-
-        let serialized = serde_json::to_value(legacy)?;
-        assert!(serialized.get("orion.dev").is_some());
-        assert!(serialized.get("zed.dev").is_none());
+        assert!(serde_json::from_value::<DataCollection>(json!("invalid")).is_err());
         Ok(())
     }
 }

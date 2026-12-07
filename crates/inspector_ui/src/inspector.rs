@@ -28,7 +28,11 @@ pub fn init(app_state: Arc<AppState>, cx: &mut App) {
         // Project used for editor buffers with LSP support
         let project = project::Project::local(
             app_state.client.clone(),
+<<<<<<< HEAD
             app_state.node_runtime.clone(),
+=======
+            app_state.managed_resources.clone(),
+>>>>>>> release/v1.17.2
             app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),

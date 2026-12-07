@@ -57,7 +57,10 @@ accesskit.workspace = true
 accesskit_unix = { workspace = true, optional = true }
 anyhow.workspace = true
 bytemuck.workspace = true
+<<<<<<< HEAD
 collections.workspace = true
+=======
+>>>>>>> release/v1.17.2
 futures.workspace = true
 gpui.workspace = true
 gpui_util.workspace = true

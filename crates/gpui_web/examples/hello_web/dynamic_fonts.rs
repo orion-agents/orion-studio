@@ -124,7 +124,11 @@ fn main() {
             },
             |_, cx| cx.new(DynamicFonts::new),
         )
+<<<<<<< HEAD
         .log_err();
+=======
+        .detach_and_log_err(cx);
+>>>>>>> release/v1.17.2
         cx.activate(true);
     });
 }

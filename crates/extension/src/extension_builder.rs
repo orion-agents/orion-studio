@@ -10,8 +10,6 @@ use futures::{
 };
 use heck::ToSnakeCase;
 use http_client::{self, AsyncBody, HttpClient};
-use language::LanguageConfig;
-use path::PathExt;
 use semver::Version;
 use serde::Deserialize;
 use std::{
@@ -97,7 +95,9 @@ impl ExtensionBuilder {
     ) -> Result<()> {
         let start = std::time::Instant::now();
 
-        populate_defaults(extension_manifest, extension_dir, fs.clone()).await?;
+        extension_manifest
+            .populate_defaults(extension_dir, fs.clone())
+            .await?;
 
         anyhow::ensure!(
             extension_dir.is_absolute(),
@@ -309,6 +309,9 @@ impl ExtensionBuilder {
             let clang_output = util::command::new_command(&clang_path)
                 .args(["-fPIC", "-shared", "-Os"])
                 .arg(format!("-Wl,--export=tree_sitter_{grammar_name}"))
+                // An explicit maximum lets a browser loader make this imported memory
+                // shared by changing only its flags, without altering its limits.
+                .arg("-Wl,--max-memory=4294967296")
                 .arg("-o")
                 .arg(&grammar_wasm_path)
                 .arg("-I")
@@ -627,6 +630,7 @@ impl ExtensionBuilder {
     }
 }
 
+<<<<<<< HEAD
 async fn populate_defaults(
     manifest: &mut ExtensionManifest,
     extension_path: &Path,
@@ -757,6 +761,8 @@ async fn populate_defaults(
     Ok(())
 }
 
+=======
+>>>>>>> release/v1.17.2
 /// Returns `true` if the target exists and its last modified time is greater than that
 /// of each dependency which exists (i.e., dependency paths which do not exist are ignored).
 ///
@@ -814,7 +820,11 @@ mod tests {
 
     use crate::{
         ExtensionManifest, ExtensionSnippets,
+<<<<<<< HEAD
         extension_builder::{file_newer_than_deps, installed_wasi_sdk_version, populate_defaults},
+=======
+        extension_builder::{file_newer_than_deps, installed_wasi_sdk_version},
+>>>>>>> release/v1.17.2
     };
 
     #[test]
@@ -904,7 +914,8 @@ mod tests {
             .await
             .unwrap();
 
-        populate_defaults(&mut manifest, extension_path, fs.clone())
+        manifest
+            .populate_defaults(extension_path, fs.clone())
             .await
             .unwrap();
 
@@ -941,7 +952,8 @@ mod tests {
             .await
             .unwrap();
 
-        populate_defaults(&mut manifest, extension_path, fs.clone())
+        manifest
+            .populate_defaults(extension_path, fs.clone())
             .await
             .unwrap();
 

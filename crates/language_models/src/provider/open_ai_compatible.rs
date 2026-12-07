@@ -9,8 +9,13 @@ use language_model::{
     LanguageModelCompletionStream, LanguageModelEffortLevel, LanguageModelId, LanguageModelName,
     LanguageModelProvider, LanguageModelProviderId, LanguageModelProviderName,
     LanguageModelProviderState, LanguageModelRequest, LanguageModelToolChoiceSupport,
+<<<<<<< HEAD
     ModelRateLimiters, ProviderSettingsView, RateLimiter, SubPageProviderSettings,
     unavailable_error,
+=======
+    ModelRateLimiters, PromptCompactionStrategy, ProviderSettingsView, RateLimiter,
+    SubPageProviderSettings, unavailable_error,
+>>>>>>> release/v1.17.2
 };
 use open_ai::{
     ResponseStreamEvent,
@@ -95,6 +100,10 @@ impl OpenAiCompatibleLanguageModelProvider {
                 any: model.capabilities.tools,
                 none: true,
             },
+<<<<<<< HEAD
+=======
+            prompt_compaction_strategy: PromptCompactionStrategy::RebuildPrompt,
+>>>>>>> release/v1.17.2
             supports_streaming_tools: true,
             supports_thinking: default_thinking_reasoning_effort(model).is_some(),
             supported_effort_levels: supported_thinking_effort_levels(model).into(),
@@ -137,7 +146,14 @@ impl OpenAiCompatibleLanguageModelProvider {
     ) -> BoxFuture<
         'static,
         Result<
+<<<<<<< HEAD
             futures::stream::BoxStream<'static, Result<ResponseStreamEvent>>,
+=======
+            futures::stream::BoxStream<
+                'static,
+                Result<ResponseStreamEvent, LanguageModelCompletionError>,
+            >,
+>>>>>>> release/v1.17.2
             LanguageModelCompletionError,
         >,
     > {
@@ -177,8 +193,20 @@ impl OpenAiCompatibleLanguageModelProvider {
         request_limiter: &RateLimiter,
         request: ResponseRequest,
         cx: &AsyncApp,
+<<<<<<< HEAD
     ) -> BoxFuture<'static, Result<futures::stream::BoxStream<'static, Result<ResponsesStreamEvent>>>>
     {
+=======
+    ) -> BoxFuture<
+        'static,
+        Result<
+            futures::stream::BoxStream<
+                'static,
+                Result<ResponsesStreamEvent, open_ai::RequestError>,
+            >,
+        >,
+    > {
+>>>>>>> release/v1.17.2
         let http_client = self.http_client.clone();
 
         let (api_key, api_url, extra_headers) = self.state.read_with(cx, |state, _cx| {
@@ -370,6 +398,7 @@ fn supported_thinking_effort_levels(model: &AvailableModel) -> Vec<LanguageModel
             name: effort.label().into(),
             value: effort.value().into(),
             is_default: effort == default_effort,
+            supports_disabling_thinking: None,
         })
         .collect()
 }

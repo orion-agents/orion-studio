@@ -130,6 +130,7 @@ if (readmeModified) {
   });
 }
 
+<<<<<<< HEAD
 if (danger.git.deleted_files.includes(".rules")) {
   fail(
     [
@@ -146,6 +147,30 @@ if (danger.git.deleted_files.includes(".rules")) {
           "This PR removes the mandatory agent self-review rule from `.rules` (the `> [!IMPORTANT]` README marker rule).",
           "It has been dropped by accident before and had to be restored in https://github.com/zed-industries/zed/pull/63384.",
           "If changing it is intentional, keep an equivalent rule containing the same marker text in `.rules`.",
+=======
+// GitHub reports a symlink replaced by a regular file as a removal plus an addition.
+const agentsMdDeleted =
+  danger.git.deleted_files.includes("AGENTS.md") && !danger.git.created_files.includes("AGENTS.md");
+const agentsMdChanged =
+  danger.git.modified_files.includes("AGENTS.md") || danger.git.created_files.includes("AGENTS.md");
+
+if (agentsMdDeleted) {
+  fail(
+    [
+      "This PR deletes `AGENTS.md`, which contains the mandatory agent self-review rule (the `> [!IMPORTANT]` README marker rule).",
+      "If the deletion is intentional, move that rule to another rules file in the same PR.",
+    ].join("\n"),
+  );
+} else if (agentsMdChanged) {
+  schedule(async () => {
+    const rulesDiff = await danger.git.diffForFile("AGENTS.md");
+    if (rulesDiff && rulesDiff.removed.includes(SELF_REVIEW_MARKER) && !rulesDiff.added.includes(SELF_REVIEW_MARKER)) {
+      fail(
+        [
+          "This PR removes the mandatory agent self-review rule from `AGENTS.md` (the `> [!IMPORTANT]` README marker rule).",
+          "It has been dropped by accident before and had to be restored in https://github.com/zed-industries/zed/pull/63384.",
+          "If changing it is intentional, keep an equivalent rule containing the same marker text in `AGENTS.md`.",
+>>>>>>> release/v1.17.2
         ].join("\n"),
       );
     }

@@ -11,6 +11,7 @@ workspace = true
 
 [features]
 test-support = ["dep:log"]
+<<<<<<< HEAD
 github-download = [
     "dep:async-compression",
     "dep:async-fs",
@@ -22,6 +23,12 @@ github-download = [
 
 [lib]
 path = "src/http_client.rs"
+=======
+
+[lib]
+path = "src/http_client.rs"
+test = false
+>>>>>>> release/v1.17.2
 doctest = false
 
 [dependencies]
@@ -36,6 +43,7 @@ serde.workspace = true
 serde_json.workspace = true
 serde_urlencoded.workspace = true
 url.workspace = true
+<<<<<<< HEAD
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 log.workspace = true
@@ -45,3 +53,5 @@ async-fs = { workspace = true, optional = true }
 async-tar = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }
+=======
+>>>>>>> release/v1.17.2
