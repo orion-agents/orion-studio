@@ -8700,7 +8700,7 @@ mod internal_tests {
                     name: "Fake".into(),
                     description: None,
                     icon: Some(acp_thread::AgentModelIcon::Named(
-                        ui::IconName::ZedAssistant
+                        ui::IconName::OrionAssistant
                     )),
                     is_latest: false,
                     disabled: None,
