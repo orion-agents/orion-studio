@@ -1794,7 +1794,7 @@ mod tests {
     use language_model::{ApiKeyState, EnvVar};
     use settings::RootUserSettings;
     use workspace::AppState;
-    use zed_credentials_provider::ZedCredentialsProvider;
+    use zed_credentials_provider::OrionCredentialsProvider;
 
     #[gpui::test]
     async fn test_credentials_survive_button_recreation(cx: &mut TestAppContext) {
@@ -1803,7 +1803,7 @@ mod tests {
         let credentials = Arc::new(FakeCredentialsProvider::default());
 
         cx.update(|cx| {
-            cx.set_global(ZedCredentialsProvider(credentials.clone()));
+            cx.set_global(OrionCredentialsProvider(credentials.clone()));
             language_model::set_credentials_read_gate::<SettingsStore>(
                 |cx| DisableAiSettings::get_global(cx).disable_ai,
                 cx,

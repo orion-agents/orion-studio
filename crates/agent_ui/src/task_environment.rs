@@ -908,7 +908,7 @@ fn sync_task_environment(
 mod tests {
     use super::*;
     use crate::test_support::{init_test as init_agent_ui, open_thread_with_connection};
-    use crate::{AgentDiffPane, AiNativeConversationItem};
+    use crate::{AgentDiffPane, ai_native_conversation_item::AiNativeConversationItem};
     use acp_thread::StubAgentConnection;
     use command_palette_hooks::CommandPaletteFilter;
     use fs::FakeFs;

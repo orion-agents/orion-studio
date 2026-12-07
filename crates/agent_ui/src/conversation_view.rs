@@ -829,6 +829,12 @@ impl ConversationSurface {
     }
 }
 
+/// Cap on the conversation reading column in [`ConversationSurface::Center`].
+///
+/// A cap only — the column still shrinks with the window. Filling the container
+/// does not satisfy the contract.
+pub const CENTER_READING_COLUMN_WIDTH: f32 = 780.0;
+
 pub struct ConversationView {
     /// Active layout surface (see [`ConversationSurface`]).
     pub(crate) surface: ConversationSurface,

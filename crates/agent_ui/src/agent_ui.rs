@@ -83,7 +83,9 @@ pub use crate::message_editor::MessageEditorEvent;
 pub use crate::thread_metadata_store::ThreadId;
 pub use agent_diff::{AgentDiffPane, AgentDiffToolbar};
 pub use conversation_view::open_markdown_in_workspace;
-pub use conversation_view::{ConversationSurface, ConversationView, StateChange};
+pub use conversation_view::{
+    CENTER_READING_COLUMN_WIDTH, ConversationSurface, ConversationView, StateChange,
+};
 pub use external_source_prompt::ExternalSourcePrompt;
 pub use task_environment::{TaskEnvironmentPanel, ToggleTaskEnvironment};
 pub(crate) use mode_selector::ModeSelector;
