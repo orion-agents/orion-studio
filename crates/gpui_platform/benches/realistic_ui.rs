@@ -68,7 +68,7 @@ static ICONS: &[(&str, &[u8])] = icons![
     "magnifying_glass",
     "settings",
     "bell",
-    "ai_zed",
+    "ai_orion",
     "sparkle",
     "warning",
     "arrow_up",
@@ -696,7 +696,7 @@ impl Render for StatusBar {
                     .child(text_button("line-ending", None, "LF"))
                     .child(icon_button(
                         "status-agent",
-                        "icons/ai_zed.svg",
+                        "icons/ai_orion.svg",
                         "Agent Panel",
                     ))
                     .child(icon_button(
@@ -1436,7 +1436,7 @@ impl Render for AgentPanel {
                             .justify_between()
                             .child(text_button(
                                 "model",
-                                Some("icons/ai_zed.svg"),
+                                Some("icons/ai_orion.svg"),
                                 "Claude Opus",
                             ))
                             .child(icon_button("send", "icons/arrow_up.svg", "Send")),
