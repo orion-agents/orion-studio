@@ -48,7 +48,7 @@ use std::{
     },
     time::{Duration, SystemTime},
 };
-use task::{SpawnInTerminal, ZedDebugConfig};
+use task::{SpawnInTerminal, OrionDebugConfig};
 use theme::ThemeRegistry;
 use util::{rel_path::rel_path_buf, test::TempTree};
 
@@ -4357,7 +4357,7 @@ impl Extension for FakeExtension {
 
     async fn dap_config_to_scenario(
         &self,
-        _config: ZedDebugConfig,
+        _config: OrionDebugConfig,
     ) -> anyhow::Result<DebugScenario> {
         anyhow::bail!("not supported by FakeExtension")
     }

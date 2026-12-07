@@ -2336,7 +2336,7 @@ async fn test_zed_cloud_predictions_skip_organizations_without_subscriptions(
     set_provider(settings::EditPredictionProvider::OpenAiCompatibleApi, cx);
     request_prediction(&ep_store, cx).await.unwrap();
     assert_eq!(*local_completion_requests.lock(), 1);
-    set_provider(settings::EditPredictionProvider::Zed, cx);
+    set_provider(settings::EditPredictionProvider::Orion, cx);
 
     let user_store = ep_store.read_with(cx, |ep_store, _cx| ep_store.user_store.clone());
     user_store
@@ -3140,7 +3140,7 @@ async fn test_free_plan_edit_predictions_ended_for_zed_provider(cx: &mut TestApp
     assert!(!notice_shown(cx));
 
     // Explicitly choosing Zed keeps it on, so the status bar can explain why it isn't working.
-    set_provider(Some(EditPredictionProvider::Zed), cx);
+    set_provider(Some(EditPredictionProvider::Orion), cx);
     assert!(excluded_from_plan(cx));
     assert!(!off_for_plan(cx));
 
