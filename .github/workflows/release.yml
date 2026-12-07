@@ -58,7 +58,6 @@ jobs:
     needs:
     - validate_release_ref
     if: false
-    if: github.repository == 'orion-agents/orion-studio'
     runs-on: macos-15
     steps:
     - name: steps::checkout_repo
@@ -202,7 +201,6 @@ jobs:
     needs:
     - validate_release_ref
     if: false
-    if: github.repository == 'orion-agents/orion-studio'
     runs-on: macos-15
     steps:
     - name: steps::checkout_repo
